@@ -1,5 +1,7 @@
 from fastapi import FastAPI
+
 from app.api.analysis import router as analysis_router
+from app.api.graph import router as graph_router
 
 
 app = FastAPI(
@@ -13,6 +15,13 @@ app.include_router(
     analysis_router,
     prefix="/api/v1",
     tags=["Code Analysis"]
+)
+
+
+app.include_router(
+    graph_router,
+    prefix="/api/v1",
+    tags=["Dependency Graph"]
 )
 
 
