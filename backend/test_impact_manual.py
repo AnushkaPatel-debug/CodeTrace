@@ -17,6 +17,6 @@ def place_order():
 
 engine = ImpactAnalyzer(source_code)
 
-result = engine.find_affected("validate_card")
-
+# Generate a complete impact analysis report
+result = engine.generate_report("validate_card")
 print(json.dumps(result, indent=4))
