@@ -1,5 +1,6 @@
 from fastapi import FastAPI
-
+# Import the impact analysis router
+from app.api.impact import router as impact_router
 from app.api.analysis import router as analysis_router
 from app.api.graph import router as graph_router
 
@@ -24,7 +25,12 @@ app.include_router(
     tags=["Dependency Graph"]
 )
 
-
+# Register impact analysis endpoints
+app.include_router(
+    impact_router,
+    prefix="/api/v1",
+    tags=["Impact Analysis"]
+)
 @app.get("/")
 def home():
     return {
