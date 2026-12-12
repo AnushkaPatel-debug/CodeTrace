@@ -196,3 +196,30 @@ class GitDiffAnalyzer:
             "added_lines": added_lines,
             "deleted_lines": deleted_lines
         }
+    
+    def get_file_content(
+        self, file_path: str, revision: str = "HEAD"
+    ):
+
+        # Validate and resolve the Git revision
+        commit = self._validate_revision(revision)
+
+        # Combine commit hash and repository-relative path
+        object_path = f"{commit}:{file_path}"
+
+        # Retrieve file contents from the specified commit
+        return self._run_git(["show", object_path])
+    def file_exists(
+        self, file_path: str, revision: str
+    ):
+
+        # Validate and resolve the Git revision
+        commit = self._validate_revision(revision)
+
+        # Retrieve all tracked file paths in the commit
+        output = self._run_git([
+            "ls-tree", "-r", "--name-only", "-z", commit
+        ])
+
+        # Check whether the requested file exists
+        return file_path in output.split("\0")
