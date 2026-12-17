@@ -1,6 +1,7 @@
 from app.services.dependency_graph import DependencyGraph
 from app.services.git_diff import GitDiffAnalyzer
 from app.services.impact_analyzer import ImpactAnalyzer
+from app.services.risk_analyzer import RiskAnalyzer
 
 
 class ChangeDetector:
@@ -231,6 +232,12 @@ class ChangeDetector:
             if self.git_engine.file_exists(file_path, target)
             else ""
         )
+            # Extract function names from both Git versions
+        old_functions = set(self.extract_functions(old_source))
+        new_functions = set(self.extract_functions(new_source))
+
+        # Count distinct functions across both versions
+        total_functions = len(old_functions | new_functions)
 
         # Functions to analyze in the old dependency graph
         old_changed = changes["deleted"] + changes["modified"]
@@ -264,18 +271,51 @@ class ChangeDetector:
             item for item in affected
             if item["function"] not in all_changed
         ]
+                # Count directly affected functions
+        direct_count = sum(
+            1 for item in affected
+            if item["distance"] == 1
+        )
 
-        # Generate the final structured report
+        # Find maximum impact propagation distance
+        max_distance = max(
+            (item["distance"] for item in affected),
+            default=0
+        )
+
+        # Initialize the risk engine
+        risk_engine = RiskAnalyzer()
+
+        # Automatically calculate risk
+        risk_report = risk_engine.calculate_risk(
+            total_functions=total_functions,
+            affected_count=len(affected),
+            direct_count=direct_count,
+            added=len(changes["added"]),
+            modified=len(changes["modified"]),
+            deleted=len(changes["deleted"]),
+            max_distance=max_distance
+        )
+
+                # Return complete impact and risk report
         return {
             **changes,
+
             "summary": {
+                "total_functions": total_functions,
                 "total_added": len(changes["added"]),
                 "total_deleted": len(changes["deleted"]),
                 "total_modified": len(changes["modified"]),
                 "total_changed": len(all_changed),
-                "total_affected": len(affected)
+                "total_affected": len(affected),
+                "direct_impact_count": direct_count,
+                "max_propagation_depth": max_distance
             },
+
             "affected_functions": affected,
             "old_impact": old_impact,
-            "new_impact": new_impact
+            "new_impact": new_impact,
+
+            # Include automatic risk analysis
+            "risk_analysis": risk_report
         }

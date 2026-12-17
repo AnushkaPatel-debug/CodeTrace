@@ -388,3 +388,52 @@ def checkout():
 # Allow direct execution of the testing file
 if __name__ == "__main__":
     unittest.main()
+
+
+
+def test_automatic_risk_analysis(self):
+
+        # Original source code
+        old_source = """
+def payment():
+    return 100
+
+def checkout():
+    return payment()
+
+def place_order():
+    return checkout()
+"""
+
+        # Modify the payment function
+        new_source = old_source.replace(
+            "return 100", "return 200"
+        )
+
+        # Create two Git commits
+        self.commit_file("sample.py", old_source)
+        self.commit_file("sample.py", new_source)
+
+        # Automatically generate impact and risk report
+        result = self.engine.generate_impact_report(
+            "sample.py", "HEAD~1", "HEAD"
+        )
+
+        # Extract risk analysis
+        risk = result["risk_analysis"]
+
+        # Verify risk score and classification
+        self.assertEqual(risk["risk_score"], 57.16)
+        self.assertEqual(risk["risk_level"], "MEDIUM")
+
+        # Verify impact information
+        self.assertEqual(
+            result["summary"]["total_functions"], 3
+        )
+
+        self.assertEqual(
+            result["summary"]["total_affected"], 2
+        )
+
+        # Verify explanations
+        self.assertEqual(len(risk["explanations"]), 5)
