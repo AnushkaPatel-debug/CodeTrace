@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.api.impact import router as impact_router
 from app.api.analysis import router as analysis_router
 from app.api.graph import router as graph_router
+from app.api.intelligent import router as intelligent_router
 
 
 app = FastAPI(
@@ -30,6 +31,10 @@ app.include_router(
     impact_router,
     prefix="/api/v1",
     tags=["Impact Analysis"]
+)
+app.include_router(
+    intelligent_router,
+    prefix="/api/v1"
 )
 @app.get("/")
 def home():

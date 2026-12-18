@@ -2,6 +2,8 @@ from app.services.dependency_graph import DependencyGraph
 from app.services.git_diff import GitDiffAnalyzer
 from app.services.impact_analyzer import ImpactAnalyzer
 from app.services.risk_analyzer import RiskAnalyzer
+from app.services.test_recommender import TestRecommender
+from app.services.ai_explainer import AIExplainer 
 
 
 class ChangeDetector:
@@ -319,3 +321,73 @@ class ChangeDetector:
             # Include automatic risk analysis
             "risk_analysis": risk_report
         }
+    def generate_complete_report(self, file_path: str,
+                                 test_source: str,
+                                 base: str = "HEAD~1",
+                                 target: str = "HEAD"):
+
+        # Resolve Git revisions into fixed commit hashes
+        base = self.git_engine._validate_revision(base)
+        target = self.git_engine._validate_revision(target)
+
+        # Generate existing change, impact and risk report
+        report = self.generate_impact_report(
+            file_path, base, target
+        )
+
+        # Retrieve source code from the target commit
+        if self.git_engine.file_exists(file_path, target):
+            source_code = self.git_engine.get_file_content(
+                file_path, target
+            )
+        else:
+            source_code = ""
+                    # Combine added and modified functions
+        changed = report["added"] + report["modified"]
+
+        # Retrieve affected functions and distances
+        affected = report["affected_functions"]
+
+        # Initialize test recommendation engine
+        recommender = TestRecommender(test_source)
+
+        # Generate test recommendation report
+        test_report = recommender.generate_report(
+            source_code,
+            changed,
+            affected
+        )
+
+        # Attach recommendations to the existing report
+        report["test_recommendations"] = test_report
+
+        return report
+    
+
+    def generate_intelligent_report(
+        self,
+        file_path: str,
+        test_source: str,
+        base: str = "HEAD~1",
+        target: str = "HEAD"
+    ):
+
+        # Generate complete deterministic analysis
+        report = self.generate_complete_report(
+            file_path,
+            test_source,
+            base,
+            target
+        )
+
+        # Initialize AI explanation engine
+        ai_engine = AIExplainer()
+
+        # Generate AI explanation or fallback
+        ai_report = ai_engine.generate_explanation(report)
+
+        # Attach explanation to original report
+        report["ai_explanation"] = ai_report
+
+        # Return complete intelligent report
+        return report

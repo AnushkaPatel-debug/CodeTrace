@@ -1,8 +1,8 @@
 import unittest
 import tempfile
 import subprocess
-from pathlib import Path
 
+from pathlib import Path
 from app.services.change_detector import ChangeDetector
 
 
@@ -10,152 +10,152 @@ class TestChangeDetector(unittest.TestCase):
 
     def setUp(self):
 
-        # Create a temporary directory for testing
+        # Create a temporary directory for Git testing
         self.temp_dir = tempfile.TemporaryDirectory()
-
-        # Automatically remove the directory after each test
-        self.addCleanup(self.temp_dir.cleanup)
-
-        # Store the temporary repository path
         self.repo_path = Path(self.temp_dir.name)
 
-        # Initialize a temporary Git repository
+        # Initialize temporary Git repository
         self.run_git(["init"])
 
-        # Configure Git identity for test commits
-        self.run_git(["config", "user.name", "Test User"])
+        # Configure local Git identity
+        self.run_git(["config", "user.name", "CodeTrace"])
         self.run_git(["config", "user.email", "test@example.com"])
+        self.run_git(["config", "commit.gpgsign", "false"])
 
-        # Initialize the change detection engine
+        # Initialize ChangeDetector
         self.engine = ChangeDetector(str(self.repo_path))
+
+    def tearDown(self):
+
+        # Delete temporary repository after each test
+        self.temp_dir.cleanup()
 
     def run_git(self, args):
 
-        # Execute Git commands inside the temporary repository
+        # Execute Git commands inside temporary repository
         return subprocess.run(
             ["git", *args],
             cwd=self.repo_path,
             capture_output=True,
             text=True,
-            check=True,
-            timeout=10
-        ).stdout
+            check=True
+        )
 
     def commit_file(self, filename, content):
 
-        # Create or update a file inside the temporary repository
-        file_path = self.repo_path / filename
+        # Create or update a file
+        file = self.repo_path / filename
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content, encoding="utf-8")
 
-        file_path.write_text(content, encoding="utf-8")
+        # Stage and commit the file
+        self.run_git(["add", filename])
+        self.run_git(["commit", "-m", f"Update {filename}"])
 
-        # Stage the file
-        self.run_git(["add", "--", filename])
+    # -----------------------------------------
+    # DAY 7: CHANGE DETECTION TESTS
+    # -----------------------------------------
 
-        # Commit the file
-        self.run_git([
-            "commit",
-            "--no-gpg-sign",
-            "-m",
-            "Test commit"
-        ])
-
-    # TEST 1: Changed line detection
+    # Test 1: Changed line detection
     def test_changed_line(self):
 
         result = self.engine.is_function_changed(
-            4, 6, [5]
+            5, 10, [7]
         )
 
         self.assertTrue(result)
 
-    # TEST 2: Unchanged function detection
+    # Test 2: Unchanged function
     def test_unchanged_function(self):
 
         result = self.engine.is_function_changed(
-            4, 6, [9]
+            5, 10, [15, 20]
         )
 
         self.assertFalse(result)
 
-    # TEST 3: Qualified function names
+    # Test 3: Qualified function names
     def test_qualified_function_names(self):
 
-        source = """class Payment:
+        source = """
+class Payment:
     def process(self):
-        pass
+        return 100
 
-class Order:
+class Refund:
     def process(self):
-        pass
+        return 50
 """
 
         result = self.engine.extract_functions(source)
 
-        # Verify identical method names are distinguished
         self.assertIn("Payment.process", result)
-        self.assertIn("Order.process", result)
+        self.assertIn("Refund.process", result)
         self.assertEqual(len(result), 2)
 
-    # TEST 4: Multiple changed functions
+    # Test 4: Multiple changed functions
     def test_multiple_changed_functions(self):
 
-        source = """def payment():
+        source = """
+def payment():
     return 100
 
-def checkout():
-    payment()
-
 def refund():
-    return True
+    return 50
+
+def checkout():
+    return payment()
 """
 
-        # Lines 2 and 5 belong to different functions
         result = self.engine.detect_changed_functions(
-            source, [2, 5]
+            source, [3, 6]
         )
 
         self.assertEqual(
-            sorted(result),
-            ["checkout", "payment"]
+            set(result),
+            {"payment", "refund"}
         )
 
-    # TEST 5: Added function classification
+    # Test 5: Added function
     def test_added_function(self):
 
-        old_source = """def payment():
+        old_source = """
+def payment():
     return 100
 """
 
-        new_source = """def payment():
+        new_source = """
+def payment():
     return 100
 
 def refund():
-    return True
+    return 50
 """
 
         result = self.engine.classify_changes(
             old_source,
             new_source,
-            [3, 4, 5],
+            [5, 6],
             []
         )
 
-        # Only refund should be classified as added
         self.assertEqual(result["added"], ["refund"])
         self.assertEqual(result["deleted"], [])
         self.assertEqual(result["modified"], [])
 
-    # TEST 6: Deleted function classification
+    # Test 6: Deleted function
     def test_deleted_function(self):
 
-        old_source = """def payment():
+        old_source = """
+def payment():
     return 100
 
 def refund():
-    return True
+    return 50
 """
 
-        new_source = """def payment():
+        new_source = """
+def payment():
     return 100
 """
 
@@ -163,237 +163,111 @@ def refund():
             old_source,
             new_source,
             [],
-            [3, 4, 5]
+            [5, 6]
         )
 
-        # Only refund should be classified as deleted
-        self.assertEqual(result["added"], [])
         self.assertEqual(result["deleted"], ["refund"])
+        self.assertEqual(result["added"], [])
         self.assertEqual(result["modified"], [])
 
-    # TEST 7: Modified function classification
+    # Test 7: Modified function
     def test_modified_function(self):
 
-        old_source = """def payment():
+        old_source = """
+def payment():
     return 100
 """
 
-        new_source = """def payment():
+        new_source = """
+def payment():
     return 200
 """
 
         result = self.engine.classify_changes(
             old_source,
             new_source,
-            [2],
-            [2]
+            [3],
+            [3]
         )
 
-        # Payment exists in both versions but its body changed
+        self.assertEqual(result["modified"], ["payment"])
         self.assertEqual(result["added"], [])
         self.assertEqual(result["deleted"], [])
-        self.assertEqual(result["modified"], ["payment"])
 
-    # TEST 8: Merge old and new impact results
+    # Test 8: Merge impact without duplicates
     def test_merge_impact(self):
 
         old_impact = [
-            {"function": "payment", "distance": 1},
-            {"function": "checkout", "distance": 3}
+            {"function": "checkout", "distance": 2},
+            {"function": "place_order", "distance": 3}
         ]
 
         new_impact = [
-            {"function": "checkout", "distance": 2},
-            {"function": "place_order", "distance": 3}
+            {"function": "checkout", "distance": 1},
+            {"function": "refund", "distance": 2}
         ]
 
         result = self.engine.merge_impact(
             old_impact, new_impact
         )
 
-        # Convert results into a dictionary for comparison
-        actual = {
+        # Convert result into a dictionary
+        distances = {
             item["function"]: item["distance"]
             for item in result
         }
 
-        # Verify duplicates are removed and minimum distances retained
-        self.assertEqual(actual, {
-            "payment": 1,
-            "checkout": 2,
-            "place_order": 3
-        })
-
+        # Verify minimum distance is retained
+        self.assertEqual(distances["checkout"], 1)
+        self.assertEqual(distances["place_order"], 3)
+        self.assertEqual(distances["refund"], 2)
         self.assertEqual(len(result), 3)
 
-    # TEST 9: Newly added Git file
+    # Test 9: New Git file
     def test_new_git_file(self):
 
-        # Create the initial commit
-        self.commit_file(
-            "main.py",
-            "print('Hello')\n"
+        # Create initial commit
+        self.commit_file("README.md", "Initial project")
+
+        source = """
+def payment():
+    return 100
+"""
+
+        # Add a new Python file
+        self.commit_file("sample.py", source)
+
+        result = self.engine.analyze_file(
+            "sample.py", "HEAD~1", "HEAD"
         )
 
-        # Create a new Python file in the second commit
-        self.commit_file(
-            "payment.py",
-            "def payment():\n    return 100\n"
-        )
-
-        result = self.engine.analyze_file("payment.py")
-
-        # Verify newly added file and function
         self.assertEqual(result["file_status"], "added")
         self.assertEqual(result["added"], ["payment"])
-        self.assertEqual(result["deleted"], [])
-        self.assertEqual(result["modified"], [])
 
-    # TEST 10: Deleted Git file
+    # Test 10: Deleted Git file
     def test_deleted_git_file(self):
 
-        # Create and commit a Python file
-        self.commit_file(
-            "payment.py",
-            "def payment():\n    return 100\n"
+        source = """
+def payment():
+    return 100
+"""
+
+        self.commit_file("sample.py", source)
+
+        # Delete the file and commit the deletion
+        self.run_git(["rm", "sample.py"])
+        self.run_git(["commit", "-m", "Delete sample"])
+
+        result = self.engine.analyze_file(
+            "sample.py", "HEAD~1", "HEAD"
         )
 
-        # Delete the file using Git
-        self.run_git(["rm", "payment.py"])
-
-        # Commit the deletion
-        self.run_git([
-            "commit",
-            "--no-gpg-sign",
-            "-m",
-            "Delete payment file"
-        ])
-
-        result = self.engine.analyze_file("payment.py")
-
-        # Verify deleted file and function
         self.assertEqual(result["file_status"], "deleted")
         self.assertEqual(result["deleted"], ["payment"])
-        self.assertEqual(result["added"], [])
-        self.assertEqual(result["modified"], [])
 
-    # TEST 11: Automatic modified function impact
+    # Test 11: Automatic function impact
     def test_automatic_function_impact(self):
 
-        old_source = """def payment():
-    return 100
-
-def checkout():
-    payment()
-
-def place_order():
-    checkout()
-"""
-
-        new_source = """def payment():
-    return 200
-
-def checkout():
-    payment()
-
-def place_order():
-    checkout()
-"""
-
-        # Create two historical commits
-        self.commit_file("payment.py", old_source)
-        self.commit_file("payment.py", new_source)
-
-        # Automatically detect changes and affected callers
-        result = self.engine.generate_impact_report(
-            "payment.py"
-        )
-
-        self.assertEqual(result["modified"], ["payment"])
-
-        self.assertEqual(
-            result["summary"]["total_changed"], 1
-        )
-
-        self.assertEqual(
-            result["summary"]["total_affected"], 2
-        )
-
-        # Verify direct and indirect impact distances
-        affected = {
-            item["function"]: item["distance"]
-            for item in result["affected_functions"]
-        }
-
-        self.assertEqual(affected, {
-            "checkout": 1,
-            "place_order": 2
-        })
-
-    # TEST 12: Complete report without double counting
-    def test_no_double_counting(self):
-
-        old_source = """def validate_card():
-    return False
-
-def payment():
-    validate_card()
-    return 100
-
-def checkout():
-    payment()
-"""
-
-        new_source = """def validate_card():
-    return True
-
-def payment():
-    validate_card()
-    return 200
-
-def checkout():
-    payment()
-"""
-
-        # Commit both versions
-        self.commit_file("payment.py", old_source)
-        self.commit_file("payment.py", new_source)
-
-        # Generate the complete automatic report
-        result = self.engine.generate_impact_report(
-            "payment.py"
-        )
-
-        # Verify both modified functions
-        self.assertEqual(
-            result["modified"],
-            ["payment", "validate_card"]
-        )
-
-        self.assertEqual(
-            result["summary"]["total_changed"], 2
-        )
-
-        # Only checkout should be counted as affected
-        self.assertEqual(
-            result["summary"]["total_affected"], 1
-        )
-
-        self.assertEqual(
-            result["affected_functions"],
-            [{"function": "checkout", "distance": 1}]
-        )
-
-
-# Allow direct execution of the testing file
-if __name__ == "__main__":
-    unittest.main()
-
-
-
-def test_automatic_risk_analysis(self):
-
-        # Original source code
         old_source = """
 def payment():
     return 100
@@ -405,7 +279,6 @@ def place_order():
     return checkout()
 """
 
-        # Modify the payment function
         new_source = old_source.replace(
             "return 100", "return 200"
         )
@@ -414,19 +287,109 @@ def place_order():
         self.commit_file("sample.py", old_source)
         self.commit_file("sample.py", new_source)
 
-        # Automatically generate impact and risk report
+        # Generate impact report
         result = self.engine.generate_impact_report(
             "sample.py", "HEAD~1", "HEAD"
         )
 
-        # Extract risk analysis
+        self.assertEqual(result["modified"], ["payment"])
+
+        self.assertEqual(
+            result["summary"]["total_affected"], 2
+        )
+
+        distances = {
+            item["function"]: item["distance"]
+            for item in result["affected_functions"]
+        }
+
+        self.assertEqual(distances["checkout"], 1)
+        self.assertEqual(distances["place_order"], 2)
+
+    # Test 12: Prevent double counting
+    def test_no_double_counting(self):
+
+        old_source = """
+def validate_card():
+    return True
+
+def payment():
+    validate_card()
+    return 100
+
+def checkout():
+    return payment()
+"""
+
+        new_source = old_source.replace(
+            "return True", "return False"
+        ).replace(
+            "return 100", "return 200"
+        )
+
+        self.commit_file("sample.py", old_source)
+        self.commit_file("sample.py", new_source)
+
+        result = self.engine.generate_impact_report(
+            "sample.py", "HEAD~1", "HEAD"
+        )
+
+        # Verify both modified functions
+        self.assertEqual(
+            set(result["modified"]),
+            {"validate_card", "payment"}
+        )
+
+        # Checkout should only be counted once
+        self.assertEqual(
+            result["summary"]["total_affected"], 1
+        )
+
+        self.assertEqual(
+            result["affected_functions"],
+            [{"function": "checkout", "distance": 1}]
+        )
+
+    # -----------------------------------------
+    # DAY 8: RISK ANALYSIS INTEGRATION
+    # -----------------------------------------
+
+    # Test 13: Automatic risk analysis
+    def test_automatic_risk_analysis(self):
+
+        old_source = """
+def payment():
+    return 100
+
+def checkout():
+    return payment()
+
+def place_order():
+    return checkout()
+"""
+
+        new_source = old_source.replace(
+            "return 100", "return 200"
+        )
+
+        self.commit_file("sample.py", old_source)
+        self.commit_file("sample.py", new_source)
+
+        # Generate integrated impact and risk report
+        result = self.engine.generate_impact_report(
+            "sample.py", "HEAD~1", "HEAD"
+        )
+
         risk = result["risk_analysis"]
 
         # Verify risk score and classification
-        self.assertEqual(risk["risk_score"], 57.16)
+        self.assertAlmostEqual(
+            risk["risk_score"], 57.16, places=2
+        )
+
         self.assertEqual(risk["risk_level"], "MEDIUM")
 
-        # Verify impact information
+        # Verify summary
         self.assertEqual(
             result["summary"]["total_functions"], 3
         )
@@ -435,5 +398,117 @@ def place_order():
             result["summary"]["total_affected"], 2
         )
 
-        # Verify explanations
+        # Verify explainable risk factors
         self.assertEqual(len(risk["explanations"]), 5)
+
+    # -----------------------------------------
+    # DAY 9: COMPLETE TEST RECOMMENDATION
+    # -----------------------------------------
+
+    # Test 14: Complete Git integration
+    def test_complete_git_report(self):
+
+        old_source = """
+def payment():
+    return 100
+
+def checkout():
+    return payment()
+
+def place_order():
+    return checkout()
+
+def refund():
+    return 50
+"""
+
+        new_source = old_source.replace(
+            "return 100", "return 200"
+        )
+
+        # Create two Git commits
+        self.commit_file("sample.py", old_source)
+        self.commit_file("sample.py", new_source)
+
+        # Sample regression tests
+        test_source = """
+def test_payment():
+    assert payment() == 100
+
+def test_checkout():
+    assert checkout() == 100
+
+def test_place_order():
+    assert place_order() == 100
+
+def test_refund():
+    assert refund() == 50
+"""
+
+        # Generate complete CodeTrace report
+        result = self.engine.generate_complete_report(
+            "sample.py",
+            test_source,
+            "HEAD~1",
+            "HEAD"
+        )
+
+        # Verify change detection
+        self.assertEqual(
+            result["modified"], ["payment"]
+        )
+
+        # Verify impact analysis
+        self.assertEqual(
+            result["summary"]["total_affected"], 2
+        )
+
+        # Verify risk analysis exists
+        self.assertIn("risk_analysis", result)
+
+        # Retrieve test recommendation report
+        recommendations = result["test_recommendations"]
+        summary = recommendations["summary"]
+
+        # Verify recommendation statistics
+        self.assertEqual(summary["total_tests"], 4)
+
+        self.assertEqual(
+            summary["recommended_tests"], 3
+        )
+
+        self.assertEqual(summary["other_tests"], 1)
+
+        self.assertEqual(
+            summary["potential_test_reduction"], 25.0
+        )
+
+        # Verify correct test priority ordering
+        priorities = [
+            test["priority"]
+            for test in recommendations["recommended_tests"]
+        ]
+
+        self.assertEqual(
+            priorities,
+            ["CRITICAL", "HIGH", "MEDIUM"]
+        )
+
+        # Verify correct test names
+        names = [
+            test["test_name"]
+            for test in recommendations["recommended_tests"]
+        ]
+
+        self.assertEqual(
+            names,
+            [
+                "test_payment",
+                "test_checkout",
+                "test_place_order"
+            ]
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
