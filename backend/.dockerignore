@@ -1,0 +1,13 @@
+venv/
+venv_backup/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.git/
+.env
+.env.*
+.DS_Store
+.pytest_cache/
+.coverage
+*.log

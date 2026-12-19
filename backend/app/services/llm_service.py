@@ -1,3 +1,4 @@
+import os
 import requests
 
 
@@ -8,8 +9,12 @@ class LLMService:
         # Selected local AI model
         self.model = model
 
-        # Ollama server address
-        self.base_url = "http://127.0.0.1:11434"
+        # Read Ollama URL from environment variable
+        # Default supports native local execution
+        self.base_url = os.getenv(
+            "OLLAMA_BASE_URL",
+            "http://127.0.0.1:11434"
+        ).rstrip("/")
 
     def generate(self, prompt: str):
 

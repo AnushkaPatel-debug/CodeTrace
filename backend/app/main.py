@@ -7,7 +7,7 @@ from app.api.intelligent import router as intelligent_router
 
 
 app = FastAPI(
-    title="CodeTwin AI",
+    title="CodeTrace",
     description="AI-Powered Software Architecture and Code Impact Analysis",
     version="1.0.0"
 )
@@ -39,8 +39,8 @@ app.include_router(
 @app.get("/")
 def home():
     return {
-        "project": "CodeTwin AI",
-        "message": "Welcome to CodeTwin AI",
+        "project": "CodeTrace",
+        "message": "Welcome to CodeTrace",
         "status": "Running"
     }
 
@@ -49,5 +49,5 @@ def home():
 def health_check():
     return {
         "status": "healthy",
-        "service": "CodeTwin AI Backend"
+        "service": "CodeTrace Backend"
     }
