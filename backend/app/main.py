@@ -68,6 +68,14 @@ async def limit_request_size(request: Request, call_next):
                 status_code=413,
                 content={"detail": "Request body too large"}
             )
+                # Verify actual body size
+        body = await request.body()
+
+        if len(body) > max_size:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": "Request body too large"}
+            )
 
     return await call_next(request)
 
