@@ -4,6 +4,7 @@ from app.services.prompt_builder import PromptBuilder
 from app.services.llm_service import LLMService
 from app.services.output_validator import OutputValidator
 from app.services.fallback_explainer import FallbackExplainer
+from app.services.ai_cache import ai_cache
 
 
 class AIExplainer:
@@ -25,6 +26,7 @@ class AIExplainer:
             "model": None,
             "status": "fallback",
             "source": "deterministic",
+            "cached": False,
             "reason": reason,
             "validation_errors": errors or [],
             "explanation": explanation
@@ -35,14 +37,37 @@ class AIExplainer:
         # Build prompt from original analysis data
         prompt = self.prompt_builder.build_prompt(report)
 
+        # Generate cache key using prompt and model
+        cache_key = ai_cache.generate_key(
+            prompt,
+            self.llm_service.model
+        )
+
+        # Check whether explanation already exists
+        cached_response = ai_cache.get(cache_key)
+
+        if cached_response is not None:
+
+            # Revalidate against current report
+            validation = self.validator.validate(
+                cached_response["explanation"],
+                report
+            )
+
+            if validation["valid"]:
+
+                cached_response["cached"] = True
+                cached_response["validation"] = validation
+
+                return cached_response
+
         try:
 
-            # Generate AI explanation
+            # Generate AI explanation on cache miss
             explanation = self.llm_service.generate(prompt)
 
         except requests.exceptions.Timeout:
 
-            # Handle request timeout
             return self.generate_fallback(
                 report,
                 "LLM request timed out"
@@ -50,7 +75,6 @@ class AIExplainer:
 
         except requests.exceptions.ConnectionError:
 
-            # Handle unavailable Ollama server
             return self.generate_fallback(
                 report,
                 "LLM server is unavailable"
@@ -58,7 +82,6 @@ class AIExplainer:
 
         except requests.exceptions.RequestException:
 
-            # Handle other HTTP request failures
             return self.generate_fallback(
                 report,
                 "LLM request failed"
@@ -66,7 +89,6 @@ class AIExplainer:
 
         except (KeyError, ValueError, TypeError):
 
-            # Handle malformed LLM responses
             return self.generate_fallback(
                 report,
                 "Invalid LLM response"
@@ -85,7 +107,7 @@ class AIExplainer:
             explanation, report
         )
 
-        # Switch to fallback if validation fails
+        # Never cache failed validation responses
         if not validation["valid"]:
 
             return self.generate_fallback(
@@ -94,11 +116,17 @@ class AIExplainer:
                 validation["errors"]
             )
 
-        # Return AI explanation if checks pass
-        return {
+        # Prepare successfully validated response
+        result = {
             "model": self.llm_service.model,
             "status": "success",
             "source": "llm",
+            "cached": False,
             "validation": validation,
             "explanation": explanation.strip()
         }
+
+        # Store successful response in shared cache
+        ai_cache.set(cache_key, result)
+
+        return result

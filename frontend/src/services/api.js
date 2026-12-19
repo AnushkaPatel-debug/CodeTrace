@@ -1,6 +1,6 @@
 import axios from "axios";
 
-// Create a reusable API client
+// Shared API configuration
 const api = axios.create({
   baseURL: "/api/v1",
   timeout: 150000,
@@ -9,14 +9,14 @@ const api = axios.create({
   },
 });
 
-// Request an intelligent analysis report
+// Fast deterministic analysis
 export async function runAnalysis({
   filePath,
   base,
   target,
   testSource,
 }) {
-  const response = await api.post("/intelligent-report", {
+  const response = await api.post("/complete-report", {
     file_path: filePath,
     base: base,
     target: target,
@@ -24,4 +24,13 @@ export async function runAnalysis({
   });
 
   return response.data.report;
+}
+
+// Independent AI explanation
+export async function generateAIExplanation(report) {
+  const response = await api.post("/ai-explanation", {
+    report: report,
+  });
+
+  return response.data.ai_explanation;
 }

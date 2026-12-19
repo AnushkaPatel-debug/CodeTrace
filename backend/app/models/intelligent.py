@@ -28,3 +28,8 @@ class IntelligentReportRequest(BaseModel):
         min_length=1,
         max_length=200
     )
+
+class AIExplanationRequest(BaseModel):
+
+    # Previously generated static analysis report
+    report: dict = Field(min_length=1)

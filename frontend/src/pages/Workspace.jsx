@@ -1,10 +1,6 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import ThemeToggle from "../components/ui/ThemeToggle";
-import GitChanges from "../components/dashboard/GitChanges";
-import TestRecommendations from "../components/dashboard/TestRecommendations";
-import AIInsights from "../components/dashboard/AIInsights";
-import DependencyGraph from "../components/dashboard/DependencyGraph";
+
 import {
   GitBranch,
   ArrowLeft,
@@ -16,141 +12,239 @@ import {
   Sparkles,
   LayoutDashboard,
 } from "lucide-react";
-import RiskCenter from "../components/dashboard/RiskCenter";
+
 import Sidebar from "../components/layout/Sidebar";
 import Overview from "../components/dashboard/Overview";
 import AnalyzeCode from "../components/dashboard/AnalyzeCode";
+import GitChanges from "../components/dashboard/GitChanges";
+import RiskCenter from "../components/dashboard/RiskCenter";
+import TestRecommendations from "../components/dashboard/TestRecommendations";
+import AIInsights from "../components/dashboard/AIInsights";
+import DependencyGraph from "../components/dashboard/DependencyGraph";
+
 import ImpactPreview from "../components/ui/ImpactPreview";
 import AuroraBackground from "../components/ui/AuroraBackground";
+import ThemeToggle from "../components/ui/ThemeToggle";
 
-// Workspace section information
+import { generateAIExplanation } from "../services/api";
+
+
+// Workspace navigation configuration
 const sections = {
   overview: {
-    title: "Intelligence Overview",
-    description: "Understand the impact of your code changes.",
+    title: "Overview",
+    description: "Your complete code intelligence dashboard.",
     icon: LayoutDashboard,
   },
+
   analyze: {
     title: "Analyze Code",
-    description: "Start a new code change analysis.",
+    description: "Analyze Git changes and discover their impact.",
     icon: Code2,
   },
+
   changes: {
     title: "Git Changes",
     description: "Explore added, modified and deleted functions.",
     icon: GitCompare,
   },
+
   graph: {
-    title: "Impact Graph",
-    description: "Visualize how changes propagate.",
+    title: "Dependency Graph",
+    description: "Visualize dependencies and impact propagation.",
     icon: Network,
   },
+
   risk: {
-    title: "Risk Center",
-    description: "Understand the risk associated with changes.",
+    title: "Risk Analysis",
+    description: "Understand the risk associated with code changes.",
     icon: ShieldAlert,
   },
+
   testing: {
     title: "Test Recommendations",
-    description: "Identify and prioritize relevant tests.",
+    description: "Identify regression tests that matter most.",
     icon: FlaskConical,
   },
+
   insights: {
     title: "AI Insights",
-    description: "Understand your analysis with AI explanations.",
+    description: "Understand code changes through AI explanations.",
     icon: Sparkles,
   },
 };
 
+
 export default function Workspace() {
-  const [searchParams] = useSearchParams();
+
+  // Detect demo mode from URL
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const isDemo = searchParams.get("demo") === "1";
 
-  // Demo opens Overview; Launch opens Analyze Code
+  // Track active dashboard section
   const [activeSection, setActiveSection] = useState(
     isDemo ? "overview" : "analyze"
   );
 
-  // Store the actual backend analysis report
-const [report, setReport] = useState(null);
+  // Store actual backend analysis report
+  const [report, setReport] = useState(null);
 
-// Receive results from AnalyzeCode
-function handleAnalysisComplete(result) {
-  setReport(result);
-  setActiveSection("overview");
-}
+  // Independent AI generation status
+  const [aiLoading, setAiLoading] = useState(false);
 
-const currentSection = sections[activeSection];
+  // Store AI generation errors
+  const [aiError, setAiError] = useState("");
+
+  // Track latest analysis request
+  const analysisId = useRef(0);
+
+
+  // Receive static analysis results
+  async function handleAnalysisComplete(result) {
+
+    // Assign unique analysis ID
+    const currentId = ++analysisId.current;
+
+    // Exit demo mode when actual analysis completes
+    if (isDemo) {
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete("demo");
+          return next;
+        },
+        { replace: true }
+      );
+    }
+
+    // Display static results immediately
+    setReport(result);
+    setActiveSection("overview");
+
+    // Start independent AI generation
+    setAiLoading(true);
+    setAiError("");
+
+    try {
+
+      const explanation = await generateAIExplanation(result);
+
+      // Ignore outdated AI responses
+      if (currentId !== analysisId.current) return;
+
+      // Attach AI explanation to existing report
+      setReport((previous) => ({
+        ...previous,
+        ai_explanation: explanation,
+      }));
+
+    } catch (error) {
+
+      // Only update the latest analysis
+      if (currentId === analysisId.current) {
+        setAiError("Unable to generate AI insights.");
+      }
+
+    } finally {
+
+      if (currentId === analysisId.current) {
+        setAiLoading(false);
+      }
+
+    }
+  }
+
+
+  const currentSection = sections[activeSection];
   const SectionIcon = currentSection.icon;
 
-  // Render the selected section
+
+  // Render the selected dashboard section
   function renderSection() {
+
     switch (activeSection) {
-        case "overview":
-            return (
-                <Overview
-  isDemo={isDemo}
-  report={isDemo ? null : report}
-  onViewChanges={() => setActiveSection("changes")}
-  onViewTests={() => setActiveSection("testing")}
-/>
-            );
 
-      // Display the analysis form
+      case "overview":
+        return (
+          <Overview
+            isDemo={isDemo}
+            report={isDemo ? null : report}
+            aiLoading={!isDemo && aiLoading}
+            aiError={isDemo ? "" : aiError}
+            onViewChanges={() => setActiveSection("changes")}
+            onViewTests={() => setActiveSection("testing")}
+          />
+        );
+
+
       case "analyze":
-  return (
-    <AnalyzeCode
-      onAnalysisComplete={handleAnalysisComplete}
-    />
-  );
-  case "changes":
-  return (
-    <GitChanges
-      report={isDemo ? null : report}
-    />
-  );
-  case "risk":
-  return (
-    <RiskCenter
-      risk={isDemo ? null : report?.risk_analysis}
-    />
-  );
-  case "testing":
-  return (
-    <TestRecommendations
-      testing={
-        isDemo ? null : report?.test_recommendations
-      }
-    />
-  );
-  case "insights":
-  return (
-    <AIInsights
-      ai={isDemo ? null : report?.ai_explanation}
-    />
-  );
+        return (
+          <AnalyzeCode
+            onAnalysisComplete={handleAnalysisComplete}
+          />
+        );
 
-  case "graph":
-    return isDemo ? (
-      <ImpactPreview />
-    ) : (
-      <DependencyGraph
-        key={JSON.stringify(report?.dependency_graph)}
-        graph={report?.dependency_graph}
-      />
-    );
+
+      case "changes":
+        return (
+          <GitChanges
+            report={isDemo ? null : report}
+          />
+        );
+
+
+      case "risk":
+        return (
+          <RiskCenter
+            risk={isDemo ? null : report?.risk_analysis}
+          />
+        );
+
+
+      case "testing":
+        return (
+          <TestRecommendations
+            testing={
+              isDemo ? null : report?.test_recommendations
+            }
+          />
+        );
+
+
+      case "insights":
+        return (
+          <AIInsights
+            ai={isDemo ? null : report?.ai_explanation}
+            loading={!isDemo && aiLoading}
+            error={isDemo ? "" : aiError}
+          />
+        );
+
+
+      case "graph":
+        return isDemo ? (
+          <ImpactPreview />
+        ) : (
+          <DependencyGraph
+            key={JSON.stringify(report?.dependency_graph)}
+            graph={report?.dependency_graph}
+          />
+        );
+
 
       default:
         return (
           <EmptyState
             icon={SectionIcon}
             title={currentSection.title}
-            description="This section will be connected during backend integration."
+            description="This section is currently unavailable."
           />
         );
+
     }
   }
+
 
   return (
     <main className="relative min-h-screen">
@@ -164,6 +258,7 @@ const currentSection = sections[activeSection];
           activeSection={activeSection}
           setActiveSection={setActiveSection}
         />
+
 
         {/* Main dashboard */}
         <div className="min-w-0 flex-1">
@@ -190,10 +285,11 @@ const currentSection = sections[activeSection];
 
             </div>
 
-            {/* Analysis mode switch */}
-<div className="flex flex-wrap items-center gap-2">
 
-<ThemeToggle />
+            {/* Analysis mode switch */}
+            <div className="flex flex-wrap items-center gap-2">
+
+              <ThemeToggle />
 
               <Link
                 to="/workspace"
@@ -223,10 +319,12 @@ const currentSection = sections[activeSection];
 
           </header>
 
+
           {/* Mobile navigation */}
           <nav className="flex gap-2 overflow-x-auto border-b border-white/10 p-3 md:hidden">
 
             {Object.entries(sections).map(([id, section]) => {
+
               const Icon = section.icon;
 
               return (
@@ -240,12 +338,15 @@ const currentSection = sections[activeSection];
                   }`}
                 >
                   <Icon size={15} />
+
                   {section.title}
+
                 </button>
               );
             })}
 
           </nav>
+
 
           {/* Dashboard content */}
           <section className="mx-auto max-w-[1600px] p-5 md:p-8">
@@ -263,9 +364,19 @@ const currentSection = sections[activeSection];
 
               </div>
 
-              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
-                {currentSection.title}
-              </h1>
+
+              <div className="flex items-center gap-3">
+
+                <SectionIcon
+                  size={30}
+                  className="text-violet-400"
+                />
+
+                <h1 className="text-2xl font-bold md:text-3xl">
+                  {currentSection.title}
+                </h1>
+
+              </div>
 
               <p className="mt-3 text-sm text-slate-400">
                 {currentSection.description}
@@ -273,16 +384,20 @@ const currentSection = sections[activeSection];
 
             </div>
 
-            {/* Active section */}
+
+            {/* Render active section */}
             {renderSection()}
 
-            {/* Mobile back button */}
+
+            {/* Mobile back to home */}
             <Link
               to="/"
               className="mt-8 flex items-center gap-2 text-sm text-slate-400 md:hidden"
             >
               <ArrowLeft size={16} />
+
               Back to Home
+
             </Link>
 
           </section>
@@ -295,24 +410,27 @@ const currentSection = sections[activeSection];
   );
 }
 
-// Reusable empty-state component
+
+// Reusable empty state component
 function EmptyState({
   icon: Icon,
   title,
   description,
 }) {
+
   return (
-    <div className="glass-panel flex min-h-[350px] flex-col items-center justify-center p-10 text-center">
+    <div className="glass-panel flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
 
-      <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl border border-violet-500/20 bg-violet-500/10">
-        <Icon size={36} className="text-violet-400" />
-      </div>
+      <Icon
+        size={48}
+        className="mb-5 text-violet-400"
+      />
 
-      <h2 className="text-2xl font-semibold">
+      <h2 className="text-xl font-semibold">
         {title}
       </h2>
 
-      <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-400">
+      <p className="mt-3 text-sm text-slate-400">
         {description}
       </p>
 

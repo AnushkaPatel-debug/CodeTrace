@@ -15,6 +15,8 @@ import DependencyGraph from "./DependencyGraph";
 export default function Overview({
   isDemo,
   report,
+  aiLoading,
+  aiError,
   onViewChanges,
   onViewTests,
 }) {
@@ -235,7 +237,11 @@ export default function Overview({
 )}
 {/* Live AI insights */}
 {report && !isDemo && (
-  <AIInsights ai={report.ai_explanation} />
+  <AIInsights
+  ai={report.ai_explanation}
+  loading={aiLoading}
+  error={aiError}
+/>
 )}
 
       {/* Dynamic dependency graph */}

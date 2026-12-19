@@ -5,7 +5,72 @@ import {
     Info,
   } from "lucide-react";
   
-  export default function AIInsights({ ai }) {
+  export default function AIInsights({
+    ai,
+    loading = false,
+    error = "",
+  }) {
+  
+    // Display loading state while Ollama generates insights
+    if (loading) {
+      return (
+        <div
+          className="glass-panel p-6"
+          role="status"
+        >
+  
+          <div className="flex items-center gap-4">
+  
+            <div className="h-10 w-10 shrink-0 animate-spin rounded-full border-2 border-violet-500/20 border-t-violet-500" />
+  
+            <div>
+              <h2 className="text-xl font-semibold">
+                Generating AI Insights
+              </h2>
+  
+              <p className="mt-2 text-sm text-slate-400">
+                Your code analysis is ready. AI is preparing
+                a detailed explanation of the results.
+              </p>
+            </div>
+  
+          </div>
+  
+          {/* Animated skeleton placeholders */}
+          <div className="mt-6 animate-pulse space-y-3">
+            <div className="h-3 w-full rounded bg-violet-500/10" />
+            <div className="h-3 w-4/5 rounded bg-violet-500/10" />
+            <div className="h-3 w-3/5 rounded bg-violet-500/10" />
+          </div>
+  
+          <p className="mt-5 text-xs text-violet-400">
+            You can continue exploring your dashboard.
+          </p>
+  
+        </div>
+      );
+    }
+  
+    // Display AI errors independently
+    if (error) {
+      return (
+        <div className="glass-panel p-6" role="alert">
+  
+          <h2 className="text-xl font-semibold">
+            AI Insights Unavailable
+          </h2>
+  
+          <p className="mt-3 text-sm text-red-400">
+            {error}
+          </p>
+  
+          <p className="mt-2 text-sm text-slate-400">
+            Your static analysis results remain available.
+          </p>
+  
+        </div>
+      );
+    }
   
     // Empty state before analysis
     if (!ai) {

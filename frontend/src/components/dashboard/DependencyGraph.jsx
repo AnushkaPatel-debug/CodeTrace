@@ -124,25 +124,34 @@ function FunctionNode({ data }) {
   };
 
   // Automatically position functions based on impact depth
-function createNodes(graph) {
+  function createNodes(graph) {
     const columns = {};
+  
+    // Find the maximum impact propagation depth
+    const maxDepth = graph.nodes.reduce((max, node) => {
+      return Math.max(max, node.distance ?? 0);
+    }, 0);
+  
+    // Reserve a separate column for unaffected functions
+    const unaffectedColumn = maxDepth + 1;
   
     return graph.nodes.map((node) => {
       let level;
   
-      // Changed functions appear in the first column
+      // Changed functions occupy the first column
       if (
         ["added", "deleted", "modified"].includes(node.status)
       ) {
         level = 0;
       } else if (node.distance != null) {
+        // Affected functions are arranged by impact depth
         level = node.distance;
       } else {
-        // Keep unaffected functions in a separate column
-        level = -1;
+        // Unaffected functions occupy a separate column
+        level = unaffectedColumn;
       }
   
-      // Count functions in each column
+      // Count nodes already placed in this column
       const row = columns[level] || 0;
       columns[level] = row + 1;
   
@@ -151,10 +160,8 @@ function createNodes(graph) {
         type: "functionNode",
   
         position: {
-          x: level === -1 ? 0 : level * 340,
-          y: level === -1
-            ? 350 + row * 180
-            : row * 180 + (level % 2) * 80,
+          x: level * 340,
+          y: row * 180 + (level % 2) * 80,
         },
   
         data: {
@@ -419,8 +426,11 @@ function createEdges(graph, direction) {
                 size={1}
                 color="#334155"
               />
-  
-              <Controls showInteractive={false} />
+  <Controls
+  showInteractive={false}
+  position="top-right"
+/>
+              
   
             </ReactFlow>
           )}
