@@ -1,12 +1,16 @@
 import requests
-
+from groq import APIError, APITimeoutError, APIConnectionError
 from app.services.prompt_builder import PromptBuilder
 from app.services.llm_service import LLMService
 from app.services.output_validator import OutputValidator
 from app.services.fallback_explainer import FallbackExplainer
 from app.services.ai_cache import ai_cache
 
-
+from app.core.security import (
+    PUBLIC_MODE,
+    public_ai_lock,
+    allow_ai_call
+)
 class AIExplainer:
 
     def __init__(self):
@@ -34,15 +38,23 @@ class AIExplainer:
 
     def generate_explanation(self, report: dict):
 
+        # Prevent simultaneous public AI generation
+        if PUBLIC_MODE:
+            with public_ai_lock:
+                return self._generate_explanation(report)
+
+        return self._generate_explanation(report)
+
+    def _generate_explanation(self, report: dict):
+
         # Build prompt from original analysis data
         prompt = self.prompt_builder.build_prompt(report)
 
         # Generate cache key using prompt and model
         cache_key = ai_cache.generate_key(
-            prompt,
-            self.llm_service.model
-        )
-
+    prompt,
+    f"{self.llm_service.provider}:{self.llm_service.model}"
+)
         # Check whether explanation already exists
         cached_response = ai_cache.get(cache_key)
 
@@ -61,27 +73,34 @@ class AIExplainer:
 
                 return cached_response
 
+                # Check shared quota only after a cache miss
+        if not allow_ai_call():
+
+            return self.generate_fallback(
+                report,
+                "Public AI quota temporarily reached"
+            )
+
         try:
 
             # Generate AI explanation on cache miss
             explanation = self.llm_service.generate(prompt)
 
-        except requests.exceptions.Timeout:
+        except (requests.exceptions.Timeout, APITimeoutError):
 
             return self.generate_fallback(
                 report,
                 "LLM request timed out"
             )
 
-        except requests.exceptions.ConnectionError:
+        except (requests.exceptions.ConnectionError, APIConnectionError):
 
             return self.generate_fallback(
                 report,
                 "LLM server is unavailable"
             )
 
-        except requests.exceptions.RequestException:
-
+        except (requests.exceptions.RequestException, APIError):
             return self.generate_fallback(
                 report,
                 "LLM request failed"

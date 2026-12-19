@@ -2,7 +2,8 @@ import os
 import subprocess
 from pathlib import PurePosixPath
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from app.core.security import limiter, PUBLIC_MODE
 
 from app.models.intelligent import (
     IntelligentReportRequest,
@@ -20,6 +21,33 @@ def run_analysis(
     request: IntelligentReportRequest,
     include_ai: bool
 ):
+    # Restrict public users to the demo repository revisions
+    if PUBLIC_MODE:
+        if (
+            request.file_path != "sample.py"
+            or request.base != "HEAD~1"
+            or request.target != "HEAD"
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Public mode supports demo analysis only"
+            )
+            # Use fixed regression tests in public mode
+    if PUBLIC_MODE:
+        request = request.model_copy(
+            update={
+                "test_source": (
+                    "def test_payment():\n"
+                    "    payment()\n\n"
+                    "def test_checkout():\n"
+                    "    checkout()\n\n"
+                    "def test_place_order():\n"
+                    "    place_order()\n\n"
+                    "def test_refund():\n"
+                    "    refund()\n"
+                )
+            }
+        )
 
     # Retrieve configured repository
     repo_path = os.getenv("CODETRACE_REPO_PATH")
@@ -100,27 +128,35 @@ def run_analysis(
 
 # Existing endpoint: static analysis + AI
 @router.post("/intelligent-report")
+@limiter.limit("3/minute")
 def generate_intelligent_report(
-    request: IntelligentReportRequest
+    request: Request,
+    payload: IntelligentReportRequest
 ):
 
-    return run_analysis(request, include_ai=True)
+    return run_analysis(payload, include_ai=True)
 
-
-# New endpoint: fast static analysis only
 @router.post("/complete-report")
+@limiter.limit("10/minute")
 def generate_complete_report(
-    request: IntelligentReportRequest
+    request: Request,
+    payload: IntelligentReportRequest
 ):
 
-    return run_analysis(request, include_ai=False)
-
+    return run_analysis(payload, include_ai=False)
 # Generate AI insights independently
 @router.post("/ai-explanation")
+@limiter.limit("3/minute")
 def generate_ai_explanation(
-    request: AIExplanationRequest
+    request: Request,
+    payload: AIExplanationRequest
 ):
 
+    if PUBLIC_MODE:
+        raise HTTPException(
+            status_code=403,
+            detail="Use the public demo analysis endpoint"
+        )
     # Verify required analysis fields
     required_fields = [
         "added",
@@ -133,7 +169,7 @@ def generate_ai_explanation(
     ]
 
     for field in required_fields:
-        if field not in request.report:
+        if field not in payload.report:
             raise HTTPException(
                 status_code=400,
                 detail=f"Missing report field: {field}"
@@ -146,7 +182,7 @@ def generate_ai_explanation(
 
         # Generate explanation from existing report
         explanation = ai_engine.generate_explanation(
-            request.report
+            payload.report
         )
 
         return {

@@ -122,6 +122,13 @@ export default function Workspace() {
     setReport(result);
     setActiveSection("overview");
 
+    // Public mode already includes AI insights
+    if (PUBLIC_MODE) {
+      setAiLoading(false);
+      setAiError("");
+      return;
+    }
+
     // Start independent AI generation
     setAiLoading(true);
     setAiError("");

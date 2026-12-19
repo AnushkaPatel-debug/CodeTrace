@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import Editor from "@monaco-editor/react";
-import { runAnalysis } from "../../services/api";
-
+import { runAnalysis, PUBLIC_MODE } from "../../services/api";
 import {
   Code2,
   GitBranch,
@@ -29,21 +28,30 @@ def test_refund():
 export default function AnalyzeCode({ onAnalysisComplete }) {
 
   // Restore previously saved inputs
-  const [filePath, setFilePath] = useState(
-    () => localStorage.getItem("codetrace_filePath") ?? ""
-  );
-
-  const [base, setBase] = useState(
-    () => localStorage.getItem("codetrace_base") ?? "HEAD~1"
-  );
-
-  const [target, setTarget] = useState(
-    () => localStorage.getItem("codetrace_target") ?? "HEAD"
-  );
-
-  const [testSource, setTestSource] = useState(
-    () => localStorage.getItem("codetrace_testSource") ?? ""
-  );
+    // Restore local inputs or initialize public demo
+    const [filePath, setFilePath] = useState(
+      () => PUBLIC_MODE
+        ? "sample.py"
+        : localStorage.getItem("codetrace_filePath") ?? ""
+    );
+  
+    const [base, setBase] = useState(
+      () => PUBLIC_MODE
+        ? "HEAD~1"
+        : localStorage.getItem("codetrace_base") ?? "HEAD~1"
+    );
+  
+    const [target, setTarget] = useState(
+      () => PUBLIC_MODE
+        ? "HEAD"
+        : localStorage.getItem("codetrace_target") ?? "HEAD"
+    );
+  
+    const [testSource, setTestSource] = useState(
+      () => PUBLIC_MODE
+        ? sampleTests
+        : localStorage.getItem("codetrace_testSource") ?? ""
+    );
 
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
@@ -64,7 +72,9 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
   }, []);
 
   // Automatically save analysis inputs
-  useEffect(() => {
+    // Automatically save local analysis inputs
+    useEffect(() => {
+      if (PUBLIC_MODE) return;
     localStorage.setItem("codetrace_filePath", filePath);
     localStorage.setItem("codetrace_base", base);
     localStorage.setItem("codetrace_target", target);
@@ -87,10 +97,10 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
   function resetForm() {
     if (requestInProgress.current) return;
 
-    setFilePath("");
+    setFilePath(PUBLIC_MODE ? "sample.py" : "");
     setBase("HEAD~1");
     setTarget("HEAD");
-    setTestSource("");
+    setTestSource(PUBLIC_MODE ? sampleTests : "");
     setMessage("");
     setHasError(false);
   }
@@ -182,7 +192,16 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
       onSubmit={handleAnalyze}
       className="space-y-6"
     >
-
+{PUBLIC_MODE && (
+  <div className="rounded-xl border border-violet-500/20 bg-violet-500/10 p-4 text-sm text-violet-300">
+    <strong>Interactive Public Demo</strong>
+    <p className="mt-1">
+      Explore CodeTrace using a predefined payment system
+      repository. Custom repository analysis is available
+      in the local version.
+    </p>
+  </div>
+)}
       {/* Analysis configuration */}
       <div className="glass-panel p-6">
 
@@ -204,7 +223,7 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
           <button
             type="button"
             onClick={loadSample}
-            disabled={loading}
+            disabled={loading || PUBLIC_MODE}
             className="flex items-center gap-2 rounded-lg border border-violet-500/20 bg-violet-500/10 px-4 py-2 text-sm text-violet-300 hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Sparkles size={16} />
@@ -227,7 +246,7 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
             onChange={(e) => setFilePath(e.target.value)}
             placeholder="e.g. sample.py"
             className={inputStyle}
-            disabled={loading}
+            disabled={loading || PUBLIC_MODE}
             required
           />
 
@@ -251,7 +270,7 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
               onChange={(e) => setBase(e.target.value)}
               placeholder="HEAD~1"
               className={inputStyle}
-              disabled={loading}
+              disabled={loading || PUBLIC_MODE}
               required
             />
 
@@ -268,7 +287,7 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
               onChange={(e) => setTarget(e.target.value)}
               placeholder="HEAD"
               className={inputStyle}
-              disabled={loading}
+              disabled={loading || PUBLIC_MODE}
               required
             />
 
@@ -328,7 +347,7 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
             wordWrap: "on",
             padding: { top: 16 },
             smoothScrolling: true,
-            readOnly: loading,
+            readOnly: loading || PUBLIC_MODE,
             scrollbar: {
               alwaysConsumeMouseWheel: false,
             },
@@ -343,7 +362,7 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
         <button
           type="button"
           onClick={resetForm}
-          disabled={loading}
+          disabled={loading || PUBLIC_MODE}
           className="flex items-center gap-2 rounded-xl border border-white/10 px-5 py-3 text-sm text-slate-400 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RotateCcw size={17} />
@@ -351,8 +370,8 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
         </button>
 
         <button
-          type="submit"
-          disabled={loading}
+  type="submit"
+  disabled={loading}
           className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
 

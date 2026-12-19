@@ -1,0 +1,45 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Install Git
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Create non-root user
+RUN groupadd --gid 10001 codetrace && \
+    useradd --uid 10001 --gid 10001 \
+    --create-home codetrace
+
+# Copy backend application
+COPY --chown=codetrace:codetrace backend/app/ ./app/
+
+# Copy demo repository setup script
+COPY --chown=codetrace:codetrace scripts/setup_demo.sh /app/setup_demo.sh
+
+# Prepare demo directory
+RUN mkdir -p /demo && \
+    chown codetrace:codetrace /demo
+
+ENV CODETRACE_HOST_REPO=/demo/repository
+ENV CODETRACE_REPO_PATH=/demo/repository
+ENV PUBLIC_MODE=true
+ENV LLM_PROVIDER=groq
+
+USER codetrace
+
+# Generate demo repository during image build
+RUN bash /app/setup_demo.sh
+
+EXPOSE 8001
+
+# Start backend using Render's assigned port
+CMD ["sh", "-c", "exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8001}"]

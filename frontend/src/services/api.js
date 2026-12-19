@@ -1,5 +1,9 @@
 import axios from "axios";
 
+// Detect public cloud deployment
+export const PUBLIC_MODE =
+  import.meta.env.VITE_PUBLIC_MODE === "true";
+
 // Shared API configuration
 const api = axios.create({
   baseURL: "/api/v1",
@@ -9,14 +13,18 @@ const api = axios.create({
   },
 });
 
-// Fast deterministic analysis
+// Run analysis based on deployment mode
 export async function runAnalysis({
   filePath,
   base,
   target,
   testSource,
 }) {
-  const response = await api.post("/complete-report", {
+  const endpoint = PUBLIC_MODE
+    ? "/intelligent-report"
+    : "/complete-report";
+
+  const response = await api.post(endpoint, {
     file_path: filePath,
     base: base,
     target: target,
@@ -26,7 +34,7 @@ export async function runAnalysis({
   return response.data.report;
 }
 
-// Independent AI explanation
+// Independent AI explanation for local mode
 export async function generateAIExplanation(report) {
   const response = await api.post("/ai-explanation", {
     report: report,
