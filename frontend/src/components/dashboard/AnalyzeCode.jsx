@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import Editor from "@monaco-editor/react";
+import { runAnalysis } from "../../services/api";
 
 import {
   Code2,
@@ -25,7 +26,7 @@ def test_refund():
     refund()
 `;
 
-export default function AnalyzeCode() {
+export default function AnalyzeCode({ onAnalysisComplete }) {
 
   // Restore previously saved analysis inputs
 const [filePath, setFilePath] = useState(
@@ -45,6 +46,8 @@ const [filePath, setFilePath] = useState(
   );
   
   const [message, setMessage] = useState("");
+const [loading, setLoading] = useState(false);
+const [report, setReport] = useState(null);
   
   // Automatically save inputs whenever they change
   useEffect(() => {
@@ -73,28 +76,72 @@ const [filePath, setFilePath] = useState(
   }
 
   // Validate analysis inputs
-  function handleAnalyze(event) {
+  async function handleAnalyze(event) {
     event.preventDefault();
-
+  
+    if (loading) return;
+  
+    setMessage("");
+    setReport(null);
+  
+    // Validate file path
     if (!filePath.trim().endsWith(".py")) {
       setMessage("Please enter a valid Python file path.");
       return;
     }
-
+  
+    // Validate Git revisions
     if (!base.trim() || !target.trim()) {
       setMessage("Both Git revisions are required.");
       return;
     }
-
+  
+    // Validate test source
     if (!testSource.trim()) {
       setMessage("Please provide Python test source.");
       return;
     }
+  
+    try {
+      setLoading(true);
+      setMessage("Analyzing code changes...");
+  
+      // Call FastAPI backend
+      const result = await runAnalysis({
+        filePath: filePath.trim(),
+        base: base.trim(),
+        target: target.trim(),
+        testSource,
+      });
+  
+      setReport(result);
+  
+      console.log("Analysis Report:", result);
+  
+      setMessage("Analysis completed successfully!");
 
-    // Backend integration will be added on Day 12
-    setMessage(
-      "Inputs validated successfully. Backend connection is pending."
-    );
+// Share results with the entire workspace
+onAnalysisComplete(result);
+      // Share results with the entire workspace
+      onAnalysisComplete(result);
+  
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+  
+      const errorMessage =
+        typeof detail === "string"
+          ? detail
+          : detail?.message ||
+            error.message ||
+            "Analysis failed.";
+  
+      setMessage(errorMessage);
+  
+      console.error("Analysis Error:", error);
+  
+    } finally {
+      setLoading(false);
+    }
   }
 
   const inputStyle =
@@ -260,25 +307,38 @@ const [filePath, setFilePath] = useState(
         </button>
 
         <button
-          type="submit"
-          className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-7 py-3 font-semibold shadow-lg shadow-violet-500/20 transition hover:brightness-125"
-        >
-          <Play size={18} />
-          Run Analysis
-        </button>
+  type="submit"
+  disabled={loading}
+  className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+>
+  {loading ? (
+    <>
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+      Analyzing...
+    </>
+  ) : (
+    <>
+      <Play size={18} />
+      Run Analysis
+    </>
+  )}
+</button>
 
       </div>
 
-      {/* Validation feedback */}
-      {message && (
-        <div
-          role="status"
-          className="rounded-xl border border-violet-500/20 bg-violet-500/10 p-4 text-sm text-violet-300"
-        >
-          {message}
-        </div>
-      )}
+        {/* Temporary backend report for testing */}
+  {report && (
+    <div className="glass-panel p-6">
+      <h2 className="mb-4 text-lg font-semibold">
+        Analysis Results
+      </h2>
 
-    </form>
+      <pre className="max-h-[500px] overflow-auto whitespace-pre-wrap text-sm">
+        {JSON.stringify(report, null, 2)}
+      </pre>
+    </div>
+  )}
+
+</form>
   );
 }

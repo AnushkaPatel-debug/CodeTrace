@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import ThemeToggle from "../components/ui/ThemeToggle";
+import GitChanges from "../components/dashboard/GitChanges";
+import TestRecommendations from "../components/dashboard/TestRecommendations";
+import AIInsights from "../components/dashboard/AIInsights";
 import {
   GitBranch,
   ArrowLeft,
@@ -12,7 +15,7 @@ import {
   Sparkles,
   LayoutDashboard,
 } from "lucide-react";
-
+import RiskCenter from "../components/dashboard/RiskCenter";
 import Sidebar from "../components/layout/Sidebar";
 import Overview from "../components/dashboard/Overview";
 import AnalyzeCode from "../components/dashboard/AnalyzeCode";
@@ -68,19 +71,64 @@ export default function Workspace() {
     isDemo ? "overview" : "analyze"
   );
 
-  const currentSection = sections[activeSection];
+  // Store the actual backend analysis report
+const [report, setReport] = useState(null);
 
+// Receive results from AnalyzeCode
+function handleAnalysisComplete(result) {
+  setReport(result);
+  setActiveSection("overview");
+}
+
+const currentSection = sections[activeSection];
   const SectionIcon = currentSection.icon;
 
   // Render the selected section
   function renderSection() {
     switch (activeSection) {
-      case "overview":
-        return <Overview isDemo={isDemo} />;
+        case "overview":
+            return (
+                <Overview
+  isDemo={isDemo}
+  report={isDemo ? null : report}
+  onViewChanges={() => setActiveSection("changes")}
+  onViewTests={() => setActiveSection("testing")}
+/>
+            );
 
       // Display the analysis form
       case "analyze":
-        return <AnalyzeCode />;
+  return (
+    <AnalyzeCode
+      onAnalysisComplete={handleAnalysisComplete}
+    />
+  );
+  case "changes":
+  return (
+    <GitChanges
+      report={isDemo ? null : report}
+    />
+  );
+  case "risk":
+  return (
+    <RiskCenter
+      risk={isDemo ? null : report?.risk_analysis}
+    />
+  );
+  case "testing":
+  return (
+    <TestRecommendations
+      testing={
+        isDemo ? null : report?.test_recommendations
+      }
+    />
+  );
+  case "insights":
+  return (
+    <AIInsights
+      ai={isDemo ? null : report?.ai_explanation}
+    />
+  );
 
       case "graph":
         return isDemo ? (
