@@ -1,5 +1,13 @@
 import { useState, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import {
+    Link,
+    useSearchParams,
+    Navigate,
+    useNavigate,
+  } from "react-router-dom";
+  
+  import { useAuth } from "../context/AuthContext";
+  import { saveAnalysis } from "../services/history";
 
 import {
   GitBranch,
@@ -11,6 +19,7 @@ import {
   GitCompare,
   Sparkles,
   LayoutDashboard,
+  History,
 } from "lucide-react";
 
 import Sidebar from "../components/layout/Sidebar";
@@ -21,12 +30,16 @@ import RiskCenter from "../components/dashboard/RiskCenter";
 import TestRecommendations from "../components/dashboard/TestRecommendations";
 import AIInsights from "../components/dashboard/AIInsights";
 import DependencyGraph from "../components/dashboard/DependencyGraph";
+import AnalysisHistory from "../components/dashboard/AnalysisHistory";
 
 import ImpactPreview from "../components/ui/ImpactPreview";
 import AuroraBackground from "../components/ui/AuroraBackground";
 import ThemeToggle from "../components/ui/ThemeToggle";
 
-import { generateAIExplanation } from "../services/api";
+import {
+    generateAIExplanation,
+    PUBLIC_MODE,
+  } from "../services/api";
 
 
 // Workspace navigation configuration
@@ -72,21 +85,55 @@ const sections = {
     description: "Understand code changes through AI explanations.",
     icon: Sparkles,
   },
+  history: {
+    title: "Analysis History",
+    description: "Access your previously saved analyses.",
+    icon: History,
+  },
 };
 
 
 export default function Workspace() {
 
+const { user, loading, logout } = useAuth();
+const navigate = useNavigate();
+
+// Restrict guests in the public version only
+const isGuest = PUBLIC_MODE && !user;
+
+// Handle logout
+async function handleLogout() {
+  try {
+    await logout();
+    navigate("/auth", { replace: true });
+  } catch (error) {
+    alert("Logout failed. Please try again.");
+  }
+}
   // Detect demo mode from URL
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isDemo = searchParams.get("demo") === "1";
 
   // Track active dashboard section
-  const [activeSection, setActiveSection] = useState(
-    isDemo ? "overview" : "analyze"
-  );
+  const [activeSection, updateActiveSection] = useState(
+  isDemo ? "overview" : "analyze"
+);
 
+// Guests can only explore sample overview and graph
+function setActiveSection(section) {
+  if (PUBLIC_MODE && loading) return;
+
+  if (
+    isGuest &&
+    !["overview", "graph"].includes(section)
+  ) {
+    navigate("/auth");
+    return;
+  }
+
+  updateActiveSection(section);
+}
   // Store actual backend analysis report
   const [report, setReport] = useState(null);
 
@@ -121,6 +168,12 @@ export default function Workspace() {
     // Display static results immediately
     setReport(result);
     setActiveSection("overview");
+    // Save public analysis to the signed-in user's history
+if (PUBLIC_MODE && user) {
+    saveAnalysis(user.id, result).catch((error) => {
+      console.error("History save failed:", error.message);
+    });
+  }
 
     // Public mode already includes AI insights
     if (PUBLIC_MODE) {
@@ -160,6 +213,23 @@ export default function Workspace() {
       }
 
     }
+  }
+
+// Wait until authentication is initialized
+if (PUBLIC_MODE && loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        Loading workspace...
+      </div>
+    );
+  }
+  
+  // Prevent guests from accessing live analysis directly
+  if (
+    isGuest &&
+    (!isDemo || !["overview", "graph"].includes(activeSection))
+  ) {
+    return <Navigate to="/auth" replace />;
   }
 
 
@@ -227,6 +297,33 @@ export default function Workspace() {
             error={isDemo ? "" : aiError}
           />
         );
+        case "history":
+  return PUBLIC_MODE && user ? (
+    <AnalysisHistory
+      key={user.id}
+      onOpen={(savedReport) => {
+
+        // Invalidate previous AI requests
+        analysisId.current++;
+
+        // Exit sample demo mode
+        setSearchParams(
+          (previous) => {
+            const next = new URLSearchParams(previous);
+            next.delete("demo");
+            return next;
+          },
+          { replace: true }
+        );
+
+        // Restore saved report
+        setReport(savedReport);
+        setAiLoading(false);
+        setAiError("");
+        setActiveSection("overview");
+      }}
+    />
+  ) : null;
 
 
       case "graph":
@@ -297,7 +394,24 @@ export default function Workspace() {
             <div className="flex flex-wrap items-center gap-2">
 
               <ThemeToggle />
-
+{/* Authentication controls */}
+{user ? (
+  <button
+    onClick={handleLogout}
+    className="md:hidden rounded-lg border border-red-500/30
+bg-red-500/10 px-4 py-2 text-xs text-red-400
+transition hover:bg-red-500/20"
+  >
+    Logout
+  </button>
+) : PUBLIC_MODE ? (
+  <Link
+    to="/auth"
+    className="md:hidden rounded-lg bg-violet-600 px-4
+py-2 text-xs text-white hover:bg-violet-500">
+    Sign In
+  </Link>
+) : null}
               <Link
                 to="/workspace"
                 onClick={() => setActiveSection("analyze")}
@@ -330,7 +444,9 @@ export default function Workspace() {
           {/* Mobile navigation */}
           <nav className="flex gap-2 overflow-x-auto border-b border-white/10 p-3 md:hidden">
 
-            {Object.entries(sections).map(([id, section]) => {
+          {Object.entries(sections)
+  .filter(([id]) => PUBLIC_MODE || id !== "history")
+  .map(([id, section]) => {
 
               const Icon = section.icon;
 

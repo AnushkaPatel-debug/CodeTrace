@@ -3,8 +3,14 @@ import Navbar from "../components/layout/Navbar";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { PUBLIC_MODE } from "../services/api";
 
 export default function Landing() {
+  const { user, loading } = useAuth();
+
+  const requiresLogin = PUBLIC_MODE && !user;
+
   return (
     <main className="relative min-h-screen overflow-hidden">
 
@@ -42,14 +48,20 @@ export default function Landing() {
 
           <div className="mt-10 flex flex-wrap justify-center gap-4">
 
-            {/* Open new analysis workspace */}
-            <Link
-              to="/workspace"
-              className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-7 py-4 font-semibold shadow-lg shadow-violet-500/20 transition hover:scale-105"
-            >
-              Launch Workspace
-              <ArrowRight size={19} />
-            </Link>
+            
+           {/* Open workspace or authentication page */}
+<Link
+  to={requiresLogin ? "/auth" : "/workspace"}
+  className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-7 py-4 font-semibold shadow-lg shadow-violet-500/20 transition hover:scale-105"
+>
+  {loading && PUBLIC_MODE
+    ? "Loading..."
+    : requiresLogin
+      ? "Get Started"
+      : "Open Workspace"}
+
+  <ArrowRight size={19} />
+</Link>
 
             {/* Open workspace with sample data */}
             <Link

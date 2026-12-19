@@ -1,6 +1,6 @@
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -9,6 +9,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.core.security import limiter, PUBLIC_MODE
+from app.core.auth import require_authenticated_user
 
 from app.api.impact import router as impact_router
 from app.api.analysis import router as analysis_router
@@ -86,34 +87,37 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"]
-)
+    allow_headers=["Content-Type", "Authorization"])
 
 
-# Register API routers
+# Register protected API routers
+
 app.include_router(
     analysis_router,
     prefix="/api/v1",
-    tags=["Code Analysis"]
+    tags=["Code Analysis"],
+    dependencies=[Depends(require_authenticated_user)]
 )
 
 app.include_router(
     graph_router,
     prefix="/api/v1",
-    tags=["Dependency Graph"]
+    tags=["Dependency Graph"],
+    dependencies=[Depends(require_authenticated_user)]
 )
 
 app.include_router(
     impact_router,
     prefix="/api/v1",
-    tags=["Impact Analysis"]
+    tags=["Impact Analysis"],
+    dependencies=[Depends(require_authenticated_user)]
 )
 
 app.include_router(
     intelligent_router,
-    prefix="/api/v1"
+    prefix="/api/v1",
+    dependencies=[Depends(require_authenticated_user)]
 )
-
 
 @app.get("/")
 def home():

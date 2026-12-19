@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-
+import { AuthProvider } from "./context/AuthContext";
 import {
   BrowserRouter,
   Routes,
@@ -8,14 +8,13 @@ import {
 } from "react-router-dom";
 
 import Landing from "./pages/Landing";
+import Auth from "./pages/Auth";
 
-// Load workspace only when the user visits it
+// Lazy-load workspace
 const Workspace = lazy(() => import("./pages/Workspace"));
 
-
-// Loading screen during workspace download
+// Loading screen
 function PageLoader() {
-
   return (
     <div className="flex min-h-screen flex-col items-center justify-center">
 
@@ -33,13 +32,11 @@ function PageLoader() {
   );
 }
 
-
 export default function App() {
-
   return (
     <BrowserRouter>
+    <AuthProvider>
 
-      {/* Display loading screen while lazy components load */}
       <Suspense fallback={<PageLoader />}>
 
         <Routes>
@@ -47,11 +44,11 @@ export default function App() {
           {/* Landing page */}
           <Route path="/" element={<Landing />} />
 
-          {/* Lazy-loaded intelligence workspace */}
-          <Route
-            path="/workspace"
-            element={<Workspace />}
-          />
+          {/* Login and signup */}
+          <Route path="/auth" element={<Auth />} />
+
+          {/* Intelligence workspace */}
+          <Route path="/workspace" element={<Workspace />} />
 
           {/* Redirect unknown URLs */}
           <Route
@@ -62,7 +59,9 @@ export default function App() {
         </Routes>
 
       </Suspense>
+      </AuthProvider>
 
     </BrowserRouter>
+    
   );
 }
