@@ -10,6 +10,7 @@ import ImpactPreview from "../ui/ImpactPreview";
 import RiskCenter from "./RiskCenter";
 import { GitCompare, ArrowRight } from "lucide-react";
 import AIInsights from "./AIInsights";
+import DependencyGraph from "./DependencyGraph";
 
 export default function Overview({
   isDemo,
@@ -237,87 +238,14 @@ export default function Overview({
   <AIInsights ai={report.ai_explanation} />
 )}
 
-{/* Demo graph */}
+      {/* Dynamic dependency graph */}
       {isDemo ? (
         <ImpactPreview />
-      ) : report ? (
-
-        /* Actual affected functions */
-        <div className="glass-panel p-6">
-
-          <h2 className="text-xl font-semibold">
-            Impact Summary
-          </h2>
-
-          <p className="mt-2 text-sm text-slate-400">
-            Functions potentially affected by your code changes.
-          </p>
-
-          <div className="mt-6 space-y-3">
-
-            {report.affected_functions.length === 0 && (
-              <p className="text-sm text-slate-400">
-                No downstream impact detected.
-              </p>
-            )}
-
-            {report.affected_functions.map((item) => (
-              <div
-                key={item.function}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-4"
-              >
-
-                <code className="text-sm font-medium">
-                  {item.function}()
-                </code>
-
-                <div className="flex items-center gap-4">
-
-                  <span className="text-xs text-slate-400">
-                    Depth {item.distance}
-                  </span>
-
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs ${
-                      item.distance === 1
-                        ? "bg-orange-500/10 text-orange-500"
-                        : "bg-cyan-500/10 text-cyan-500"
-                    }`}
-                  >
-                    {item.distance === 1
-                      ? "Direct Impact"
-                      : "Indirect Impact"}
-                  </span>
-
-                </div>
-
-              </div>
-            ))}
-
-          </div>
-
-        </div>
-
       ) : (
-
-        /* Before analysis */
-        <div className="glass-panel flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
-
-          <Network
-            size={48}
-            className="mb-5 text-violet-400"
-          />
-
-          <h2 className="text-xl font-semibold">
-            No analysis yet
-          </h2>
-
-          <p className="mt-3 text-sm text-slate-400">
-            Run an analysis to view your code intelligence report.
-          </p>
-
-        </div>
-
+        <DependencyGraph
+          key={JSON.stringify(report?.dependency_graph)}
+          graph={report?.dependency_graph}
+        />
       )}
 
     </div>

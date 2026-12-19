@@ -205,6 +205,53 @@ class ChangeDetector:
             {"function": name, "distance": distance}
             for name, distance in combined.items()
         ]
+    def generate_dependency_graph(
+        self,
+        source_code: str,
+        changes: dict,
+        affected: list
+    ):
+
+        # Reuse our existing dependency graph engine
+        engine = DependencyGraph(source_code)
+
+        # Extract actual nodes and edges
+        graph_data = engine.analyze()
+
+        # Store affected functions with their distances
+        impact_map = {
+            item["function"]: item["distance"]
+            for item in affected
+        }
+
+        # Assign a status to every function node
+        for node in graph_data["nodes"]:
+
+            name = node["id"]
+
+            if name in changes["added"]:
+                status = "added"
+
+            elif name in changes["deleted"]:
+                status = "deleted"
+
+            elif name in changes["modified"]:
+                status = "modified"
+
+            elif name in impact_map:
+                if impact_map[name] == 1:
+                    status = "direct"
+                else:
+                    status = "indirect"
+
+            else:
+                status = "unaffected"
+
+            # Attach visualization metadata
+            node["status"] = status
+            node["distance"] = impact_map.get(name)
+
+        return graph_data
     
     def generate_impact_report(
         self, file_path: str,
@@ -284,6 +331,19 @@ class ChangeDetector:
             (item["distance"] for item in affected),
             default=0
         )
+                # Generate graph for the original Git revision
+        old_graph = self.generate_dependency_graph(
+            old_source,
+            changes,
+            old_impact
+        )
+
+        # Generate graph for the modified Git revision
+        new_graph = self.generate_dependency_graph(
+            new_source,
+            changes,
+            new_impact
+        )
 
         # Initialize the risk engine
         risk_engine = RiskAnalyzer()
@@ -317,6 +377,12 @@ class ChangeDetector:
             "affected_functions": affected,
             "old_impact": old_impact,
             "new_impact": new_impact,
+
+                        # Dependency graphs for both Git revisions
+            "dependency_graph": {
+                "old": old_graph,
+                "new": new_graph
+            },
 
             # Include automatic risk analysis
             "risk_analysis": risk_report

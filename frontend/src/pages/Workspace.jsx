@@ -4,6 +4,7 @@ import ThemeToggle from "../components/ui/ThemeToggle";
 import GitChanges from "../components/dashboard/GitChanges";
 import TestRecommendations from "../components/dashboard/TestRecommendations";
 import AIInsights from "../components/dashboard/AIInsights";
+import DependencyGraph from "../components/dashboard/DependencyGraph";
 import {
   GitBranch,
   ArrowLeft,
@@ -130,16 +131,15 @@ const currentSection = sections[activeSection];
     />
   );
 
-      case "graph":
-        return isDemo ? (
-          <ImpactPreview />
-        ) : (
-          <EmptyState
-            icon={Network}
-            title="No dependency graph yet"
-            description="Run an analysis to visualize your dependencies."
-          />
-        );
+  case "graph":
+    return isDemo ? (
+      <ImpactPreview />
+    ) : (
+      <DependencyGraph
+        key={JSON.stringify(report?.dependency_graph)}
+        graph={report?.dependency_graph}
+      />
+    );
 
       default:
         return (
