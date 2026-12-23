@@ -16,10 +16,11 @@ export default function Auth() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+
     if (!supabase) {
-        alert("Authentication is not configured.");
-        return;
-      }
+      alert("Authentication is not configured.");
+      return;
+    }
 
     if (loading) return;
 
@@ -38,7 +39,6 @@ export default function Auth() {
         if (error) throw error;
 
         navigate("/workspace", { replace: true });
-
       } else {
         // Register new user
         const { data, error } = await supabase.auth.signUp({
@@ -55,9 +55,7 @@ export default function Auth() {
         if (data.session) {
           navigate("/workspace", { replace: true });
         } else {
-          setMessage(
-            "Check your email to confirm your account."
-          );
+          setMessage("Check your email to confirm your account.");
         }
       }
     } catch (error) {
@@ -75,7 +73,6 @@ export default function Auth() {
     <div className="flex min-h-screen items-center justify-center bg-[#080b14] px-5 py-10 text-white">
 
       <div className="w-full max-w-md">
-
         <Link
           to="/"
           className="mb-8 flex items-center justify-center gap-3"
@@ -84,9 +81,7 @@ export default function Auth() {
             <Code2 size={26} />
           </div>
 
-          <span className="text-2xl font-bold">
-            CodeTrace
-          </span>
+          <span className="text-2xl font-bold">CodeTrace</span>
         </Link>
 
         <div className="rounded-2xl border border-white/10 bg-[#101421] p-8 shadow-2xl">
@@ -103,7 +98,6 @@ export default function Auth() {
             onSubmit={handleSubmit}
             className="mt-8 space-y-5"
           >
-
             {!isLogin && (
               <div className="relative">
                 <User
@@ -181,7 +175,6 @@ export default function Auth() {
 
               {!loading && <ArrowRight size={18} />}
             </button>
-
           </form>
 
           <div className="mt-6 text-center text-sm text-slate-400">
@@ -202,26 +195,13 @@ export default function Auth() {
             >
               {isLogin ? "Sign Up" : "Sign In"}
             </button>
-
           </div>
-
-          <div className="my-6 border-t border-white/10" />
-
-          <Link
-            to="/workspace?demo=1"
-            className="block rounded-xl border border-white/10 py-3 text-center text-sm text-slate-300 hover:bg-white/5"
-          >
-            Continue as Guest
-          </Link>
-
         </div>
 
         <p className="mt-6 text-center text-xs text-slate-500">
           AI-Powered Software Architecture Intelligence
         </p>
-
       </div>
-
     </div>
   );
 }
