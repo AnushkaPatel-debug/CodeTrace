@@ -1,222 +1,154 @@
 # CodeTrace — System Architecture
 
-## 1. Architectural Overview
+## 1. Architecture Overview
 
-CodeTrace follows a modular, layered client-server architecture that separates presentation, API communication, static analysis, graph processing, risk assessment and AI explanation.
+CodeTrace is a full-stack static code analysis platform designed to identify function-level changes, potential dependency impacts and regression test priorities across GitHub revisions.
 
 ```mermaid
-flowchart TD
-    A[React Dashboard] --> B[Nginx]
-    B --> C[FastAPI]
-    C --> D[Git Diff Analyzer]
-    D --> E[AST Parser]
-    E --> F[Dependency Graph]
-    F --> G[Reverse BFS Impact Analyzer]
-    G --> H[Risk Analyzer]
-    G --> I[Test Recommender]
-    H --> J[Static Analysis Report]
-    I --> J
+flowchart LR
+    A[React Dashboard] --> B[FastAPI]
+    B --> C[Authentication and Quotas]
+    C --> D[Analysis Worker]
+    D --> E[GitHub and Git]
+    E --> F[Language Parsers]
+    F --> G[Dependency Graph]
+    G --> H[Impact Analysis]
+    H --> I[Report Generation]
+    I --> J[AI Review Engine]
+    I --> A
     J --> A
-    A --> K[AI Explanation API]
-    K --> L{Cache Hit?}
-    L -->|Yes| M[Cached Explanation]
-    L -->|No| N[Ollama LLM]
-    N --> O[Output Validator]
-    O -->|Valid| P[Cache Response]
-    O -->|Invalid| Q[Deterministic Fallback]
-    M --> A
-    P --> A
-    Q --> A
 ```
 
-## 2. Core Backend Components
+## 2. Repository Acquisition
 
-| Component | Responsibility |
+The GitHub integration supports public repositories and pull requests.
+
+Selected revisions are retrieved into temporary bare Git repositories. Source files are read from Git objects without checking out or executing analyzed application code.
+
+Repository URLs and revision references are validated. Git operations use timeouts, output limits and monitored repository-size limits.
+
+## 3. Static Analysis
+
+The Python engine uses the standard AST module.
+
+JavaScript, JSX, TypeScript and TSX use Tree-sitter.
+
+The analysis engine extracts supported functions, identifies changes between revisions and resolves supported static dependency relationships.
+
+Unresolved calls are retained as analysis limitations rather than treated as verified dependencies.
+
+## 4. Dependency Graph and Impact Propagation
+
+NetworkX represents functions as graph nodes and resolved dependencies as directed edges.
+
+Reverse breadth-first search traces callers that may be impacted by changed functions.
+
+Both base and target revision graphs contribute to impact analysis.
+
+Impact distances distinguish direct dependencies from deeper potential propagation.
+
+## 5. Risk Assessment
+
+Risk assessment combines five weighted factors:
+
+- Affected function percentage: 35%
+- Direct impact: 25%
+- Change severity: 20%
+- Propagation depth: 10%
+- Changed function percentage: 10%
+
+Scores support developer review and prioritization. They are not statistical probabilities of failure.
+
+## 6. Regression Test Prioritization
+
+Supported test declarations are identified and evaluated against changed and potentially affected production functions.
+
+Tests are prioritized as CRITICAL, HIGH or MEDIUM based on detected dependency relationships and test changes.
+
+Static recommendations do not replace runtime coverage information or full regression testing.
+
+## 7. AI Review Engine
+
+The repository AI engine constructs review actions from authoritative analysis results.
+
+The language model selects action identifiers rather than generating unrestricted analysis facts.
+
+Selections are validated before rendering. Invalid responses or unavailable providers activate a deterministic fallback.
+
+Ollama supports local inference, while Groq supports hosted inference.
+
+## 8. Hosted Preview Security
+
+The hosted preview uses Supabase authentication and an approved-user allowlist.
+
+The backend verifies user identity before protected analysis requests are accepted.
+
+Initial limits include:
+
+| Control | Limit |
 |---|---|
-| ASTParser | Extracts Python source code structure |
-| DependencyGraph | Constructs directed function relationships |
-| ImpactAnalyzer | Identifies potentially affected functions |
-| GitDiffAnalyzer | Retrieves committed changes and source revisions |
-| ChangeDetector | Classifies changes and coordinates analysis |
-| RiskAnalyzer | Calculates weighted heuristic risk scores |
-| TestRecommender | Prioritizes relevant regression tests |
-| PromptBuilder | Constructs structured AI prompts |
-| OutputValidator | Checks AI explanations against analysis data |
-| FallbackExplainer | Generates deterministic explanations |
-| LLMService | Communicates with Ollama |
-| AIExplainer | Coordinates AI generation and validation |
-| AICache | Stores validated explanations temporarily |
+| Repository requests per user | 5 per hour |
+| Shared repository requests | 20 per hour |
+| AI explanation requests per user | 5 per hour |
+| Shared AI explanation requests | 20 per hour |
+| Concurrent hosted analyses | 1 |
+| Report expiration | 20 minutes |
 
-## 3. Dependency Graph and Impact Propagation
+Reports are generated server-side and associated with the authenticated owner's ID.
 
-Functions are represented as graph vertices. Directed edges represent function calls.
+The hosted AI endpoint accepts a report identifier rather than an arbitrary client-supplied analysis report.
 
-For example:
+Quota and report storage are bounded, in-memory and process-local.
 
-```text
-place_order → checkout → payment
-```
+## 9. Worker Resource Controls
 
-When payment changes, CodeTrace traverses the graph in reverse:
+Hosted repository analysis runs in a separate Linux process group.
 
-```text
-payment → checkout → place_order
-```
+Resource controls include:
 
-Breadth-first search identifies affected functions according to their shortest dependency distance.
+- 110-second overall worker timeout.
+- 30 seconds of CPU time per process.
+- 320 MiB virtual address-space limit per process.
+- 128 MiB monitored Git repository-size limit.
+- Restricted subprocess environment.
+- Temporary workspace cleanup.
 
-- Distance 1: Direct impact
-- Distance greater than 1: Indirect impact
+The worker does not receive the backend's AI or Supabase credentials through its environment.
 
-A visited collection prevents infinite traversal in circular dependencies.
+These controls reduce resource-exhaustion risks but do not provide a complete security sandbox. The worker shares the backend container, and process limits do not guarantee aggregate workload limits.
 
-### Algorithm Complexity
-
-| Operation | Complexity |
-|---|---|
-| AST traversal | O(N) |
-| Graph traversal using BFS | O(V + E) |
-| Graph storage | O(V + E) |
-| BFS auxiliary space | O(V) |
-| LRU cache lookup | Average O(1) |
-
-N represents AST nodes, V represents graph vertices and E represents graph edges. These complexities describe individual operations, not the complete analysis pipeline.
-
-## 4. Risk Assessment
-
-The risk engine combines five normalized factors.
-
-Risk Score = 0.35A + 0.25D + 0.20S + 0.10P + 0.10C
-
-Where:
-
-- A: Affected function percentage
-- D: Direct impact percentage
-- S: Change severity
-- P: Propagation depth score
-- C: Changed function percentage
-
-For the demonstration repository:
-
-| Factor | Weighted Contribution |
-|---|---:|
-| Affected functions | 17.5 |
-| Direct impact | 12.5 |
-| Change severity | 14.0 |
-| Propagation depth | 4.0 |
-| Changed functions | 2.5 |
-| Total | 50.5 |
-
-The resulting classification is MEDIUM risk.
-
-This is a deterministic heuristic, not a trained machine learning prediction.
-
-## 5. Regression Test Recommendation
-
-CodeTrace parses supplied test source code and identifies calls to changed or affected functions.
-
-| Relationship | Priority |
-|---|---|
-| Changed function | CRITICAL |
-| Directly affected function | HIGH |
-| Indirectly affected function | MEDIUM |
-| No detected relationship | LOW |
-
-Recommendations assist test prioritization but do not replace complete regression testing.
-
-## 6. AI Architecture
-
-The AI subsystem uses Qwen2.5-Coder 3B through Ollama.
-
-The language model explains results rather than calculating the dependency graph or risk score.
-
-The AI pipeline consists of:
-
-1. Structured context extraction.
-2. Prompt construction.
-3. Cache lookup.
-4. Local LLM generation on cache miss.
-5. Output validation.
-6. Deterministic fallback when necessary.
-7. Caching of valid responses.
-
-The validator checks expected sections, function names, risk values, impact classifications and test priorities. Semantic inaccuracies may still occur.
-
-## 7. Cache Design
-
-The cache combines Least Recently Used eviction with Time to Live expiration.
-
-- Maximum entries: 100
-- Expiration: 3600 seconds
-- Cache key: SHA-256 hash of prompt, model and cache version
-- Thread synchronization: Lock
-- Data protection: Deep copying
-
-The cache is process-local and is cleared when the backend restarts.
-
-## 8. Frontend Architecture
-
-The React frontend separates application pages, dashboard components, reusable UI components and API services.
-
-The dashboard provides:
-
-- Analysis workspace
-- Overview
-- Git change visualization
-- Interactive dependency graph
-- Risk assessment
-- Regression test recommendations
-- AI insights
-
-Static analysis and AI explanation requests are separated so users can explore results while the AI model generates an explanation.
-
-Lazy loading reduces the main JavaScript bundle chunk.
-
-## 9. Deployment Architecture
+## 10. Deployment Architecture
 
 ```mermaid
 flowchart TD
-    A[Browser localhost:8080] --> B[Nginx Container]
-    B --> C[FastAPI Container port 8001]
-    C --> D[Read-only Git Repository]
-    C --> E[Host Ollama port 11434]
+    U[User Browser] --> V[Vercel React Frontend]
+    V --> S[Supabase Authentication]
+    V --> R[Render FastAPI Backend]
+    R --> S
+    R --> W[Bounded Analysis Worker]
+    W --> G[Public GitHub Repository]
+    R --> T[Temporary Report Storage]
+    R --> A[Groq AI Provider]
 ```
 
-Docker Compose manages the frontend and backend services.
+The hosted deployment is a controlled, single-instance portfolio preview.
 
-The frontend uses a multi-stage Docker build with Node.js for compilation and Nginx for runtime serving.
+Local development supports repository analysis without mandatory authentication and uses Ollama when available.
 
-The backend runs under a non-root user with restricted Linux capabilities.
+## 11. Continuous Integration
 
-Ollama runs separately on the host machine.
+GitHub Actions verifies the selected backend test suite and frontend build.
 
-## 10. Engineering Decisions
+The suite covers analysis correctness, dependency resolution, pull request handling, AI validation, caching, security and multi-language support.
 
-| Decision | Reason |
-|---|---|
-| AST instead of regular expressions | Structured source code analysis |
-| Directed graphs | Representation of function call relationships |
-| Reverse BFS | Dependency impact and shortest distances |
-| FastAPI | Typed request validation and API documentation |
-| Local LLM | Reduced dependence on external AI services |
-| Deterministic fallback | Continued availability when AI fails |
-| LRU-TTL cache | Reduced repeated inference latency |
-| Independent AI requests | Improved perceived responsiveness |
-| Docker Compose | Reproducible multi-service deployment |
-| Nginx | Static asset serving and reverse proxying |
+## 12. Future Architecture Improvements
 
-## 11. Technical Limitations
+- Separate workload isolation and stronger network restrictions.
+- Distributed quotas and persistent report storage.
+- Runtime coverage integration.
+- Broader language and framework support.
+- Cross-service dependency tracing.
 
-- Analysis currently focuses on individual Python files.
-- Dynamic calls and cross-module relationships are not fully resolved.
-- Risk scores are heuristic rather than empirically calibrated.
-- Test recommendations do not use runtime coverage.
-- AI output validation cannot guarantee semantic correctness.
-- Client-supplied AI report data requires stronger validation before public deployment.
-- The current deployment does not include authentication or distributed caching.
+## Design Principle
 
-## 12. Future Scalability
-
-Potential improvements include repository-wide dependency indexing, incremental analysis, distributed caching, background task queues, runtime coverage integration, authenticated APIs and CI/CD integration.
-
-These are proposed extensions rather than currently implemented features.
+CodeTrace provides evidence-based decision support rather than guarantees about software correctness or safe test omission.

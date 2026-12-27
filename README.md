@@ -7,153 +7,74 @@
 ![Python](https://img.shields.io/badge/Python-3.13-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-green)
 ![React](https://img.shields.io/badge/React-Frontend-61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-Supported-blue)
 ![Docker](https://img.shields.io/badge/Docker-Containerized-blue)
-![Tests](https://img.shields.io/badge/Tests-132%20Passed-brightgreen)
-![AI](https://img.shields.io/badge/AI-Ollama-purple)
+![Tests](https://img.shields.io/badge/CI%20Suite-94%20Tests-brightgreen)
+![AI](https://img.shields.io/badge/AI-Ollama%20%7C%20Groq-purple)
+![CI](https://github.com/AnushkaPatel-debug/CodeTrace/actions/workflows/ci.yml/badge.svg?branch=github-integration)
+
+## Live Application
+
+- [CodeTrace Web Application](https://codetrace-ai-eta.vercel.app)
+- [API Documentation](https://codetrace-backend-pm0o.onrender.com/docs)
+
+The hosted application is an authenticated preview.
+Repository analysis is available to approved accounts.
+Local development does not require authentication.
 
 ## Overview
 
-CodeTrace is an intelligent software change analysis platform that helps developers understand the potential consequences of code modifications before deployment.
+CodeTrace is a software change intelligence platform that helps developers understand the potential impact of code modifications before deployment.
 
-It combines static code analysis, graph algorithms, Git history, heuristic risk assessment and locally hosted large language models to identify potentially affected functions and recommend relevant regression tests.
+It combines GitHub repository analysis, static code parsing, dependency graphs, graph traversal algorithms, heuristic risk assessment, regression test prioritization and validated AI-assisted review plans.
+
+Unlike a conventional Git diff, CodeTrace identifies function-level changes and traces their potential consequences across supported source files.
 
 ## Problem Statement
 
-In complex software systems, modifying a single function can indirectly affect multiple dependent components. Manually identifying these dependencies is time-consuming, while running every regression test can consume unnecessary resources.
+Modern software systems contain interconnected functions, classes and modules. A small modification can introduce unexpected regressions in dependent components.
 
-CodeTrace addresses this problem by automatically detecting changed functions, tracing dependency relationships, estimating change risk and prioritizing relevant tests.
+Manually tracing these dependencies is time-consuming, while executing every regression test may be unnecessarily expensive.
+
+CodeTrace addresses this problem by:
+
+- Detecting function-level changes across Git revisions.
+- Identifying potentially affected dependencies.
+- Estimating change risk.
+- Prioritizing relevant regression tests.
+- Presenting review recommendations through an interactive dashboard.
 
 ## Key Features
 
-- **AST-Based Static Analysis:** Extracts Python functions, classes, imports and function calls without executing the analyzed source code.
-- **Dependency Graph Construction:** Builds directed function dependency graphs using NetworkX.
-- **Change Impact Analysis:** Uses reverse breadth-first search to identify direct and indirect dependencies.
-- **Git Integration:** Detects added, modified and deleted functions across committed revisions.
-- **Risk Assessment:** Calculates explainable risk scores using five weighted factors.
-- **Regression Test Recommendation:** Prioritizes relevant tests based on changed and affected functions.
-- **AI-Powered Insights:** Generates natural-language explanations using Qwen2.5-Coder through Ollama.
-- **AI Output Validation:** Checks generated explanations against static analysis results, with deterministic fallback.
-- **Intelligent Caching:** Implements thread-safe LRU caching with time-based expiration.
-- **Interactive Dashboard:** Visualizes dependencies, risk scores, Git changes and test recommendations.
-- **Containerized Deployment:** Uses Docker, Docker Compose and Nginx.
-## Application Screenshots
+### GitHub Integration
 
-### Landing Page
-![Landing Page](docs/screenshots/landing.png)
+- Analyze public GitHub repositories.
+- Compare branches, tags and commit revisions.
+- Analyze GitHub pull requests with automatic revision resolution.
+- Retrieve committed source files without executing repository code.
 
-### Analysis Dashboard
-![Overview](docs/screenshots/overview.png)
+### Multi-Language Static Analysis
 
-### Code Analysis Workspace
-![Analysis](docs/screenshots/analysis.png)
+| Language | Function Analysis | Dependency Analysis | Test Prioritization |
+|---|---|---|---|
+| Python | Supported | Supported | Supported |
+| JavaScript / JSX | Supported | Basic static resolution | Basic support |
+| TypeScript / TSX | Supported | Basic static resolution | Basic support |
 
-### Interactive Dependency Graph
-![Dependency Graph](docs/screenshots/dependency-graph.png)
+Python analysis uses the standard AST module.
+JavaScript and TypeScript analysis use Tree-sitter.
 
-### Risk Assessment
-![Risk Analysis](docs/screenshots/risk-analysis.png)
+### Dependency Intelligence
 
-### Regression Test Recommendations
-![Test Recommendations](docs/screenshots/test-recommendations.png)
+- Directed function dependency graphs using NetworkX.
+- Cross-file dependency resolution.
+- React JSX component relationships.
+- Direct and indirect impact propagation using reverse breadth-first search.
+- Interactive graph visualization and language filtering.
 
-### AI-Powered Insights
-![AI Insights](docs/screenshots/ai-insights.png)
+### Change Risk Assessment
 
-## Performance Benchmarks
-
-| Metric | Measured Result |
-|---|---:|
-| Automated tests passed | 132/132 |
-| Test pass rate | 100% |
-| Backend test execution time | 2.771 seconds |
-| Median static analysis latency | 190.15 ms |
-| Median uncached AI latency | 21.85 seconds |
-| Median cached AI latency | 0.379 ms |
-| Repeated AI latency reduction | 99.998% |
-| Main JavaScript chunk reduction | 49.56% |
-| Potential test reduction in demo | 25% |
-| Frontend Docker image disk usage | 103 MB |
-
-Benchmarks were measured locally on an Apple M1 MacBook Air using a sample Python repository. AI cache benchmarks measure service-level latency, not complete browser request latency. Test reduction represents potential test selection savings rather than measured execution-time savings.
-
-## Technology Stack
-
-| Layer | Technologies |
-|---|---|
-| Frontend | React, Vite, Tailwind CSS |
-| Graph Visualization | React Flow |
-| Code Editor | Monaco Editor |
-| Backend | Python, FastAPI, Pydantic |
-| Static Analysis | Python AST |
-| Graph Algorithms | NetworkX, BFS |
-| Version Control | Git |
-| Artificial Intelligence | Ollama, Qwen2.5-Coder 3B |
-| Optimization | LRU-TTL Cache, Lazy Loading |
-| Deployment | Docker, Docker Compose, Nginx |
-| Testing | Python unittest, FastAPI TestClient |
-
-## System Architecture
-
-```mermaid
-flowchart TD
-    A[React Dashboard] --> B[Nginx Reverse Proxy]
-    B --> C[FastAPI Backend]
-    C --> D[Git Change Detector]
-    D --> E[AST Parser]
-    E --> F[Dependency Graph]
-    F --> G[Impact Analysis]
-    G --> H[Risk Assessment]
-    G --> I[Test Recommendation]
-    H --> J[Analysis Report]
-    I --> J
-    J --> K[AI Explanation Engine]
-    K --> L[LRU TTL Cache]
-    K --> M[Ollama LLM]
-    M --> N[Output Validator]
-    N --> O[Validated or Fallback Explanation]
-    J --> A
-    O --> A
-```
-
-## How It Works
-
-1. The user specifies a Python file and two Git revisions.
-2. CodeTrace retrieves the corresponding source code and detects changes.
-3. The AST parser extracts functions and call relationships.
-4. NetworkX constructs dependency graphs for both revisions.
-5. Reverse BFS identifies potentially affected functions.
-6. The risk engine calculates a weighted risk score.
-7. The recommendation engine prioritizes relevant regression tests.
-8. Static results are displayed immediately while AI explanations are generated independently.
-
-## Example Analysis
-
-Consider the following function dependency chain:
-
-```text
-place_order() → checkout() → payment()
-```
-
-When the payment function changes, CodeTrace identifies:
-
-| Function | Classification |
-|---|---|
-| payment | Modified |
-| checkout | Direct impact |
-| place_order | Indirect impact |
-| refund | Unaffected in the static graph |
-
-**Example analysis results:**
-
-- Total functions: 4
-- Modified functions: 1
-- Potentially affected functions: 2
-- Risk score: 50.5/100
-- Risk level: MEDIUM
-- Recommended tests: 3 out of 4
-- Potential test reduction: 25%
-
-## Risk Assessment Model
+CodeTrace calculates an explainable risk score using five weighted factors.
 
 | Risk Factor | Weight |
 |---|---:|
@@ -163,147 +84,251 @@ When the payment function changes, CodeTrace identifies:
 | Propagation depth | 10% |
 | Changed function percentage | 10% |
 
-Risk categories:
+The risk score is a heuristic estimate, not a statistical probability of software failure.
 
-- LOW: 0 to below 30
-- MEDIUM: 30 to below 60
-- HIGH: 60 to below 80
-- CRITICAL: 80 to 100
+### Regression Test Recommendations
 
-The risk score is an explainable heuristic, not a statistical probability of software failure.
+Discovers supported test functions and prioritizes them according to:
+
+- Dependencies on changed functions.
+- Direct and indirect code impact.
+- Newly added or modified tests.
+
+Tests are classified into CRITICAL, HIGH and MEDIUM priority.
+
+Unprioritized tests are not guaranteed safe to skip.
+
+### Validated AI Review Plans
+
+- Ollama with Qwen2.5-Coder for local AI inference.
+- Groq for hosted AI inference.
+- Constrained AI selection of review actions grounded in static analysis.
+- Validation of selected actions.
+- Deterministic fallback when AI is unavailable or invalid.
+- In-memory AI response caching.
+
+### Authenticated Cloud Preview
+
+- Supabase authentication.
+- Approved-account access.
+- Per-user and shared usage quotas.
+- Server-side report storage with expiration.
+- Report ownership verification.
+- Bounded Linux analysis workers.
+- Non-root Docker execution.
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    A[React Dashboard] --> B[FastAPI API]
+    B --> C[Authentication and Usage Controls]
+    C --> D[GitHub Repository or PR]
+    D --> E[Static Analysis Worker]
+    E --> F[Python AST and Tree-sitter]
+    F --> G[Dependency Graph]
+    G --> H[Impact Propagation]
+    H --> I[Risk Assessment]
+    H --> J[Test Recommendations]
+    I --> K[Analysis Report]
+    J --> K
+    K --> L[Server Report Store]
+    L --> M[AI Review Selection]
+    M --> N[Validation and Fallback]
+    K --> A
+    N --> A
+```
+
+Authentication, report storage and the bounded worker apply to the hosted preview. Local mode supports direct analysis.
+
+## Real Repository Analysis
+
+### ItsDangerous — Release Comparison
+
+Repository: https://github.com/pallets/itsdangerous
+
+Base revision: `refs/tags/2.1.2`
+
+Target revision: `refs/tags/2.2.0`
+
+| Observed Metric | Result |
+|---|---:|
+| Production functions analyzed | 55 |
+| Added functions | 4 |
+| Modified functions | 39 |
+| Deleted functions | 0 |
+| Total changed functions | 43 |
+| Potentially affected functions outside change set | 0 |
+| Risk score | 21.08 / 100 |
+| Risk category | LOW |
+
+This analysis was successfully executed inside a local Docker container with a 512 MiB memory limit.
+
+Results depend on the analyzed revisions and supported dependency patterns. A low risk score or zero detected indirect impact does not establish that a change is safe.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React, Vite, Tailwind CSS |
+| Visualization | React Flow |
+| Backend | Python, FastAPI, Pydantic |
+| Static Analysis | Python AST, Tree-sitter |
+| Graph Algorithms | NetworkX, BFS |
+| Version Control | Git, GitHub REST API |
+| AI | Ollama, Qwen2.5-Coder, Groq |
+| Authentication | Supabase |
+| Deployment | Docker, Render, Vercel |
+| CI | GitHub Actions |
+| Testing | unittest, FastAPI TestClient |
 
 ## Getting Started
 
 ### Prerequisites
 
-- Git 2.28 or newer
-- Bash
-- Docker Desktop with Docker Compose
-- Ollama
+- Git
+- Python 3.13
+- Node.js and npm
+- Ollama (optional for local AI insights)
 
-### 1. Clone the repository
+### Clone the project
 
 ```bash
-git clone https://github.com/AnushkaPatel-debug/CodeTrace.git
+git clone -b github-integration https://github.com/AnushkaPatel-debug/CodeTrace.git
 cd CodeTrace
 ```
 
-### 2. Download the AI model
+### Start the backend
+
+```bash
+cd backend
+
+python3 -m venv .venv
+source .venv/bin/activate
+
+pip install -r requirements.txt
+
+PUBLIC_MODE=false LLM_PROVIDER=ollama \
+python -m uvicorn app.main:app --reload --port 8001
+```
+
+### Start the frontend
+
+In a separate terminal:
+
+```bash
+cd frontend
+npm ci
+
+VITE_PUBLIC_MODE=false npm run dev
+```
+
+Open http://localhost:5173.
+
+### Optional local AI setup
+
+Install and start Ollama, then download the model:
 
 ```bash
 ollama pull qwen2.5-coder:3b
 ```
 
-Ensure Ollama is running on the host machine.
+CodeTrace can still provide static analysis and deterministic review information when the AI provider is unavailable.
 
-### 3. Create the demo repository
-
-```bash
-chmod +x scripts/setup_demo.sh
-./scripts/setup_demo.sh
-```
-
-### 4. Start the application
-
-```bash
-docker compose up -d --build
-```
-
-### 5. Open CodeTrace
-
-```text
-http://localhost:8080
-```
-
-Launch the workspace, load the sample inputs and run the analysis.
-
-### Stop the application
-
-```bash
-docker compose down
-```
-
-The supplied Docker configuration targets local Docker Desktop environments. Other environments may require adjustments to Ollama connectivity and repository paths.
-
-## API Endpoints
+## Main API Endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | /health | Backend health check |
-| POST | /api/v1/analyze | AST analysis |
-| POST | /api/v1/graph | Dependency graph |
-| POST | /api/v1/impact | Single-function impact |
-| POST | /api/v1/impact/multiple | Multiple-function impact |
-| POST | /api/v1/complete-report | Complete static report |
-| POST | /api/v1/intelligent-report | Static report with AI explanation |
-| POST | /api/v1/ai-explanation | Independent AI explanation |
+| GET | `/health` | Backend health |
+| POST | `/api/v1/repository-report` | Repository or PR analysis |
+| POST | `/api/v1/ai-explanation` | Local AI explanation |
+| POST | `/api/v1/repository-ai-explanation` | Hosted AI explanation using a report ID |
+
+Legacy local-file analysis endpoints are retained for local compatibility.
+
+## Automated Testing
+
+The current CI suite contains 94 automated tests covering repository analysis, dependency resolution, pull request integration, AI validation, security controls and multi-language analysis.
+
+```bash
+cd backend
+
+PUBLIC_MODE=false LLM_PROVIDER=ollama python -m unittest \
+test_repository_analysis \
+test_repository_ai_explainer \
+test_ai_engine \
+test_github_pull_request \
+test_repository_graph_resolution \
+test_github_repository_security \
+test_multilanguage_analysis \
+test_public_security -v
+```
+
+GitHub Actions runs backend tests and builds the frontend automatically.
 
 ## Project Structure
 
 ```text
 CodeTrace/
+├── .github/workflows/
 ├── backend/
 │   ├── app/
 │   │   ├── api/
+│   │   ├── core/
 │   │   ├── models/
 │   │   ├── services/
 │   │   └── main.py
-│   ├── Dockerfile
 │   ├── requirements.txt
 │   └── test_*.py
 ├── frontend/
 │   ├── src/
-│   ├── Dockerfile
-│   ├── nginx.conf
-│   └── package.json
-├── scripts/
-│   └── setup_demo.sh
+│   ├── public/
+│   └── vercel.json
 ├── docs/
-├── compose.yaml
+├── Dockerfile.cloud
 └── README.md
 ```
 
-## Automated Testing
+## Security and Deployment Limitations
 
-```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-python -m unittest discover -s . -p "test_*.py" -v
-```
+The hosted preview includes authentication, request-size limits, authorization checks, usage quotas, temporary report storage and bounded analysis workers.
 
-The test suite covers AST parsing, dependency graphs, circular dependencies, Git changes, impact propagation, risk calculations, test recommendations, API validation, AI fallback and cache behavior.
+However:
 
-## Security Considerations
+- The worker shares its container with the backend.
+- Worker process limits are not a complete security sandbox.
+- Quotas, caches and temporary reports are process-local.
+- Stored reports expire after 20 minutes.
+- The hosted preview is limited to approved accounts.
+- Unrestricted public workloads would require stronger resource isolation and distributed state management.
 
-- Backend runs as a non-root container user.
-- Analyzed Git repository is mounted with read-only permissions.
-- Backend is not directly exposed through a published host port.
-- Repository file paths and Git revisions are validated.
-- Unnecessary backend Linux capabilities are removed.
-- Frontend access is restricted to localhost.
+No API credentials are required for local static analysis of public GitHub repositories.
 
-## Current Limitations
+## Analysis Limitations
 
-- Static analysis currently focuses on individual Python files.
-- Dynamic dispatch and cross-module dependencies may not be fully resolved.
-- Test recommendations are based on static relationships rather than runtime coverage.
-- AI validation is heuristic and cannot guarantee complete factual accuracy.
-- AI cache is in-memory and process-local.
-- The current deployment is local and does not include production authentication.
+- Dynamic dispatch and runtime dependencies may remain unresolved.
+- Frontend-to-backend HTTP dependencies are not automatically resolved.
+- Complex JavaScript and TypeScript dependency patterns may not be detected.
+- JavaScript test discovery supports basic test declarations, not every testing framework pattern.
+- Test recommendations are based on static relationships, not runtime coverage.
+- Automated AI validation does not guarantee complete factual accuracy.
 
-CodeTrace assists developers with regression test prioritization; it does not guarantee that unselected tests can safely be skipped.
+## Roadmap
 
-## Future Enhancements
+- Runtime test coverage integration.
+- More comprehensive language and dependency resolution.
+- Cross-service dependency analysis.
+- Persistent analysis history.
+- Automated pull request review integration.
+- Stronger worker isolation for broader hosted access.
 
-- Repository-wide dependency analysis
-- Multi-language support
-- GitHub pull request integration
-- CI/CD pipeline integration
-- Runtime test coverage integration
-- Historical risk tracking
-- Authenticated cloud deployment
+## Application Screenshots
+
+Earlier interface screenshots are available in
+[docs/screenshots](docs/screenshots).
+
+See [architecture documentation](docs/ARCHITECTURE.md)
+for additional technical background.
 
 ## Author
 
