@@ -1,88 +1,167 @@
 import os
+import json
 import requests
 
-from pathlib import Path
-from dotenv import load_dotenv
+from uuid import UUID
+from urllib.parse import urlsplit
+
 from fastapi import HTTPException, Request
 
 from app.core.security import PUBLIC_MODE
 
 
-# Load backend environment variables
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+def unauthorized(message):
+
+    return HTTPException(
+        status_code=401,
+        detail=message,
+        headers={"WWW-Authenticate": "Bearer"}
+    )
 
 
 def require_authenticated_user(request: Request):
 
-    # Preserve local analysis without mandatory login
+    request.state.user_id = None
+
+    # Allow local development without login
     if not PUBLIC_MODE:
         return None
 
-    authorization = request.headers.get("Authorization", "")
+    headers = request.headers.getlist("authorization")
 
-    scheme, _, token = authorization.partition(" ")
+    if len(headers) != 1:
 
-    # Reject missing or malformed credentials
-    if scheme.lower() != "bearer" or not token.strip():
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
+        raise unauthorized("Authentication required.")
 
-    supabase_url = os.getenv("SUPABASE_URL")
-    supabase_key = os.getenv("SUPABASE_PUBLISHABLE_KEY")
+    parts = headers[0].split()
 
-    # Fail securely if configuration is missing
+    if (
+        len(parts) != 2
+        or parts[0].lower() != "bearer"
+        or len(parts[1]) > 8192
+        or not parts[1].isascii()
+    ):
+
+        raise unauthorized("Invalid credentials.")
+
+    token = parts[1]
+
+    supabase_url = os.getenv("SUPABASE_URL", "").strip()
+    supabase_key = os.getenv(
+        "SUPABASE_PUBLISHABLE_KEY", ""
+    ).strip()
+
     if not supabase_url or not supabase_key:
+
         raise HTTPException(
             status_code=503,
-            detail="Authentication service not configured"
+            detail="Authentication service not configured."
+        )
+
+    # Require a valid HTTPS authentication endpoint
+    try:
+
+        parsed = urlsplit(supabase_url)
+
+        valid_url = (
+            parsed.scheme == "https"
+            and parsed.hostname
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.port in (None, 443)
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+        )
+
+    except ValueError:
+
+        valid_url = False
+
+    if not valid_url:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Invalid authentication configuration."
         )
 
     try:
 
-        # Verify access token through Supabase
-        response = requests.get(
+        with requests.get(
             f"{supabase_url.rstrip('/')}/auth/v1/user",
             headers={
                 "apikey": supabase_key,
-                "Authorization": f"Bearer {token.strip()}"
+                "Authorization": f"Bearer {token}"
             },
-            timeout=10
-        )
+            timeout=(3, 7),
+            allow_redirects=False,
+            stream=True
+        ) as response:
+
+            if response.status_code in (401, 403):
+
+                raise unauthorized(
+                    "Invalid or expired session."
+                )
+
+            if response.status_code != 200:
+
+                raise HTTPException(
+                    status_code=503,
+                    detail="Authentication verification failed."
+                )
+
+            body = bytearray()
+
+            for chunk in response.iter_content(
+                chunk_size=8192
+            ):
+
+                if len(body) + len(chunk) > 128 * 1024:
+
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Authentication response too large."
+                    )
+
+                body.extend(chunk)
+
+            user = json.loads(body)
 
     except requests.RequestException:
+
         raise HTTPException(
             status_code=503,
-            detail="Authentication service unavailable"
+            detail="Authentication service unavailable."
         )
 
-    if response.status_code in (401, 403):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired session",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
-    if response.status_code != 200:
-        raise HTTPException(
-            status_code=503,
-            detail="Authentication verification failed"
-        )
-
-    try:
-        user = response.json()
     except ValueError:
+
         raise HTTPException(
             status_code=503,
-            detail="Invalid authentication response"
+            detail="Invalid authentication response."
         )
 
-    if not isinstance(user, dict) or not user.get("id"):
+    if not isinstance(user, dict):
+
+        raise unauthorized("Invalid user.")
+
+    if user.get("is_anonymous") is True:
+
         raise HTTPException(
-            status_code=401,
-            detail="Invalid user"
+            status_code=403,
+            detail="A registered account is required."
         )
+
+    # Use only the identity verified by Supabase
+    try:
+
+        user_id = str(UUID(user.get("id", "")))
+
+    except (ValueError, TypeError, AttributeError):
+
+        raise unauthorized("Invalid user identity.")
+
+    request.state.user_id = user_id
 
     return user

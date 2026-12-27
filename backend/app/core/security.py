@@ -7,10 +7,22 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 
-# Enable public cloud restrictions
-PUBLIC_MODE = os.getenv(
-    "PUBLIC_MODE", "false"
-).lower() == "true"
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv(
+    Path(__file__).resolve().parents[2] / ".env",
+    override=False
+)
+
+
+mode = os.getenv("PUBLIC_MODE", "false").strip().lower()
+
+if mode not in ("true", "false"):
+
+    raise RuntimeError("Invalid PUBLIC_MODE configuration.")
+
+PUBLIC_MODE = mode == "true"
 
 
 # Per-IP request rate limiting

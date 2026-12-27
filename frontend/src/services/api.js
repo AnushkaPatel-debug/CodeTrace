@@ -59,6 +59,23 @@ export async function runAnalysis({
 }
 
 export async function generateAIExplanation(report) {
+  if (PUBLIC_MODE) {
+    if (!report?.report_id) {
+      throw new Error(
+        "Report unavailable. Please run a new analysis."
+      );
+    }
+
+    const response = await api.post(
+      "/repository-ai-explanation",
+      {
+        report_id: report.report_id,
+      }
+    );
+
+    return response.data.ai_explanation;
+  }
+
   const response = await api.post("/ai-explanation", {
     report,
   });

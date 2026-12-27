@@ -1,9 +1,23 @@
+import os
+
 from threading import BoundedSemaphore
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 from app.core.security import limiter, PUBLIC_MODE
+
+from app.core.usage_limits import (
+    repository_quota,
+    ai_request_quota
+)
+
+from app.core.report_store import (
+    report_store,
+    ReportTooLarge,
+    ReportStoreFull
+)
 
 from app.services.github_repository import (
     fetched_repository,
@@ -16,14 +30,42 @@ from app.services.github_pull_request import (
 
 from app.services.repository_analysis import RepositoryAnalyzer
 from app.services.repository_report import RepositoryReport
+from app.services.ai_explainer import AIExplainer
 
 
 router = APIRouter()
 
 analysis_slots = BoundedSemaphore(2)
+ai_slots = BoundedSemaphore(1)
 
 
-# Request validation
+# Public analysis remains disabled by default
+def check_public_availability():
+
+    if PUBLIC_MODE and os.getenv(
+        "ENABLE_PUBLIC_REPOSITORY_ANALYSIS",
+        "false"
+    ).strip().lower() != "true":
+
+        raise HTTPException(
+            status_code=503,
+            detail="Public repository analysis is not enabled."
+        )
+
+
+def get_user_id(request):
+
+    user_id = getattr(request.state, "user_id", None)
+
+    if not user_id:
+
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required."
+        )
+
+    return user_id
+
 
 class RepositoryRequest(BaseModel):
 
@@ -65,7 +107,8 @@ class RepositoryRequest(BaseModel):
             )
 
         if has_pull_request and (
-            self.base != "HEAD~1" or self.target != "HEAD"
+            self.base != "HEAD~1"
+            or self.target != "HEAD"
         ):
 
             raise ValueError(
@@ -75,6 +118,13 @@ class RepositoryRequest(BaseModel):
         return self
 
 
+class ReportReferenceRequest(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    report_id: UUID
+
+
 @router.post("/repository-report")
 @limiter.limit("5/minute")
 def analyze_repository(
@@ -82,16 +132,13 @@ def analyze_repository(
     payload: RepositoryRequest
 ):
 
-    # Restrict the feature to local development for now
+    check_public_availability()
 
-    if PUBLIC_MODE:
-
-        raise HTTPException(
-            status_code=503,
-            detail="Repository analysis is not yet enabled publicly."
-        )
-
-    # Shared concurrency limit
+    user_id = (
+        get_user_id(request)
+        if PUBLIC_MODE
+        else None
+    )
 
     if not analysis_slots.acquire(blocking=False):
 
@@ -102,7 +149,12 @@ def analyze_repository(
 
     try:
 
-        # Select repository or pull request mode
+        if PUBLIC_MODE and not repository_quota.allow(user_id):
+
+            raise HTTPException(
+                status_code=429,
+                detail="Repository analysis quota exceeded."
+            )
 
         if payload.pull_request_url:
 
@@ -122,8 +174,6 @@ def analyze_repository(
 
             analysis_mode = "repository"
 
-        # Reuse the existing analysis engine
-
         with repository_context as repo:
 
             analyzer = RepositoryAnalyzer(
@@ -141,16 +191,24 @@ def analyze_repository(
 
             report["analysis_mode"] = analysis_mode
 
-            # Attach PR metadata when applicable
-
             if analysis_mode == "pull_request":
 
                 report["pull_request"] = repo["pull_request"]
 
-            return {
-                "status": "success",
-                "report": report
-            }
+        # Store authoritative reports in public mode
+        if PUBLIC_MODE:
+
+            report_id = report_store.put(
+                user_id,
+                report
+            )
+
+            report["report_id"] = report_id
+
+        return {
+            "status": "success",
+            "report": report
+        }
 
     except RepositoryError as error:
 
@@ -159,6 +217,80 @@ def analyze_repository(
             detail=str(error)
         ) from error
 
+    except ReportTooLarge as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        ) from error
+
+    except ReportStoreFull as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        ) from error
+
     finally:
 
         analysis_slots.release()
+
+
+@router.post("/repository-ai-explanation")
+@limiter.limit("3/minute")
+def generate_repository_ai_explanation(
+    request: Request,
+    payload: ReportReferenceRequest
+):
+
+    if not PUBLIC_MODE:
+
+        raise HTTPException(
+            status_code=403,
+            detail="Use the local AI explanation endpoint."
+        )
+
+    check_public_availability()
+
+    user_id = get_user_id(request)
+
+    report = report_store.get(
+        user_id,
+        payload.report_id
+    )
+
+    if report is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found or expired. Run analysis again."
+        )
+
+    if not ai_slots.acquire(blocking=False):
+
+        raise HTTPException(
+            status_code=429,
+            detail="AI engine is busy. Try again shortly."
+        )
+
+    try:
+
+        if not ai_request_quota.allow(user_id):
+
+            raise HTTPException(
+                status_code=429,
+                detail="AI explanation quota exceeded."
+            )
+
+        explanation = AIExplainer().generate_explanation(
+            report
+        )
+
+        return {
+            "status": "success",
+            "ai_explanation": explanation
+        }
+
+    finally:
+
+        ai_slots.release()

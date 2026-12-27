@@ -21,32 +21,12 @@ def run_analysis(
     request: IntelligentReportRequest,
     include_ai: bool
 ):
-    # Restrict public users to the demo repository revisions
+    # Legacy local-file analysis is disabled publicly
     if PUBLIC_MODE:
-        if (
-            request.file_path != "sample.py"
-            or request.base != "HEAD~1"
-            or request.target != "HEAD"
-        ):
-            raise HTTPException(
-                status_code=403,
-                detail="Public mode supports demo analysis only"
-            )
-            # Use fixed regression tests in public mode
-    if PUBLIC_MODE:
-        request = request.model_copy(
-            update={
-                "test_source": (
-                    "def test_payment():\n"
-                    "    payment()\n\n"
-                    "def test_checkout():\n"
-                    "    checkout()\n\n"
-                    "def test_place_order():\n"
-                    "    place_order()\n\n"
-                    "def test_refund():\n"
-                    "    refund()\n"
-                )
-            }
+
+        raise HTTPException(
+            status_code=403,
+            detail="Legacy local-file analysis is disabled in public mode."
         )
 
     # Retrieve configured repository
@@ -155,7 +135,7 @@ def generate_ai_explanation(
     if PUBLIC_MODE:
         raise HTTPException(
             status_code=403,
-            detail="Use the public demo analysis endpoint"
+            detail="Public AI explanations are not enabled yet"
         )
     # Verify required analysis fields
     required_fields = [
