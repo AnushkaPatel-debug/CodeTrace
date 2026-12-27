@@ -61,6 +61,7 @@ class RepositoryReport:
                 "name": metadata["name"],
                 "qualified_name": metadata["qualified_name"],
                 "file_path": metadata["file_path"],
+                "language": metadata.get("language", "python"),
                 "start_line": metadata["start_line"],
                 "end_line": metadata["end_line"],
                 "status": status,
@@ -76,6 +77,8 @@ class RepositoryReport:
                 "source": source,
                 "target": target,
                 "call_count": metadata.get("call_count", 0),
+                "render_count": metadata.get("render_count", 0),
+                "relation": metadata.get("relation", "call"),
                 "lines": metadata.get("lines", [])
             })
 
@@ -93,8 +96,24 @@ class RepositoryReport:
                 "total_edges": len(edges),
                 "total_calls": sum(
                     edge["call_count"] for edge in edges
-                ) + len(unresolved),
-                "unresolved_calls": len(unresolved)
+                ) + sum(
+                    call.get("relation", "call") == "call"
+                    for call in unresolved
+                ),
+                "unresolved_calls": sum(
+                    call.get("relation", "call") == "call"
+                    for call in unresolved
+                ),
+                "total_render_references": sum(
+                    edge["render_count"] for edge in edges
+                ) + sum(
+                    call.get("relation") == "jsx_render"
+                    for call in unresolved
+                ),
+                "unresolved_render_references": sum(
+                    call.get("relation") == "jsx_render"
+                    for call in unresolved
+                )
             },
 
             "unresolved_calls": unresolved[:100]
@@ -169,6 +188,32 @@ class RepositoryReport:
                 self.impact_engine.new_distances,
                 report
             )
+        }
+
+        report["analysis_coverage"] = {
+
+            "supported_languages": [
+                "python",
+                "javascript",
+                "typescript"
+            ],
+
+            "analyzed_languages": sorted({
+                node["language"]
+                for version in ("old", "new")
+                for node in report["dependency_graph"][version]["nodes"]
+            }),
+
+            "test_recommendation_languages": [
+                "python", "javascript", "typescript"
+            ],
+
+            "limitations": [
+                "JavaScript test discovery supports basic inline Jest and Vitest test()/it() cases; parameterized tests, lifecycle hooks and dynamic declarations may be missed.",
+                "Frontend-to-backend HTTP dependencies are not resolved.",
+                "Dynamic calls and unsupported dependency patterns may be unresolved.",
+                "Risk scores are heuristic estimates based on detected dependencies."
+            ]
         }
 
         return report

@@ -18,9 +18,18 @@ class RepositoryTestRecommender:
 
             name = metadata["name"]
 
-            if (
-                self.impact_engine.is_test_file(file_path)
-                and name.startswith("test_")
+            if not self.impact_engine.is_test_file(file_path):
+                continue
+
+            language = metadata.get("language", "python")
+
+            if language == "python" and name.startswith("test_"):
+
+                tests.add(node)
+
+            elif (
+                language in ("javascript", "typescript")
+                and metadata.get("kind") == "test_case"
             ):
 
                 tests.add(node)
@@ -105,6 +114,21 @@ class RepositoryTestRecommender:
             function_changes["added"]
             + function_changes["modified"]
         )
+
+        for test in old_tests & new_tests:
+
+            old_metadata = old_graph.nodes[test]
+            new_metadata = new_graph.nodes[test]
+
+            if new_metadata.get("kind") != "test_case":
+                continue
+
+            if (
+                old_metadata.get("fingerprint")
+                != new_metadata.get("fingerprint")
+            ):
+
+                changed_tests.add(test)
 
         recommendations = []
 

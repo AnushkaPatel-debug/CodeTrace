@@ -57,7 +57,7 @@ jobs:
             test_ai_engine \
             test_github_pull_request \
             test_repository_graph_resolution \
-            test_github_repository_security -v
+            test_github_repository_security test_multilanguage_analysis -v
 
   frontend:
 

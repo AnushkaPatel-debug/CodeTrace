@@ -1,7 +1,9 @@
 from collections import deque
 from pathlib import PurePosixPath
 
-from app.services.repository_graph import RepositoryGraph
+from app.services.multilanguage_repository_graph import (
+    MultiLanguageRepositoryGraph
+)
 
 
 class RepositoryImpact:
@@ -10,8 +12,8 @@ class RepositoryImpact:
 
         self.analyzer = analyzer
 
-        self.old_builder = RepositoryGraph(analyzer)
-        self.new_builder = RepositoryGraph(analyzer)
+        self.old_builder = MultiLanguageRepositoryGraph(analyzer)
+        self.new_builder = MultiLanguageRepositoryGraph(analyzer)
 
         self.old_graph = None
         self.new_graph = None
@@ -25,6 +27,10 @@ class RepositoryImpact:
             or "test" in path.parts
             or path.name.startswith("test_")
             or path.name.endswith("_test.py")
+            or (
+                file_path.endswith(self.analyzer.JAVASCRIPT_EXTENSIONS)
+                and self.old_builder.is_javascript_test(file_path)
+            )
         )
 
     def get_production_functions(self, graph, skipped_files):
@@ -84,7 +90,16 @@ class RepositoryImpact:
 
     def generate_report(self):
 
-        changes = self.analyzer.get_function_changes()
+        python_changes = self.analyzer.get_function_changes()
+
+        javascript_changes = (
+            self.analyzer.get_javascript_function_changes()
+        )
+
+        changes = {
+            key: python_changes[key] + javascript_changes[key]
+            for key in ("added", "modified", "deleted", "skipped")
+        }
 
         self.old_graph = self.old_builder.build(
             self.analyzer.base_commit
