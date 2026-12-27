@@ -305,19 +305,38 @@ class RepositoryGraph:
     def get_instance_bindings(self, engine, imports, file_path):
 
         collector = FunctionCollector()
-
         collector.visit(engine.tree)
 
         bindings = {}
         assigned_names = {}
         class_attributes = {}
 
+        path = PurePosixPath(file_path)
+
+        is_test = (
+            "tests" in path.parts
+            or "test" in path.parts
+            or path.name.startswith("test_")
+            or path.name.endswith("_test.py")
+        )
+
+        setup_methods = {
+            "setUp",
+            "asyncSetUp",
+            "setup_method"
+        }
+
+        test_classes = {
+            name.rpartition(".")[0]
+            for name in collector.functions
+            if name.rpartition(".")[2].startswith("test_")
+        }
+
         for function_name, details in collector.functions.items():
 
             assignments = AssignmentCollector()
 
             for statement in details["node"].body:
-
                 assignments.visit(statement)
 
             instances = {}
@@ -326,53 +345,73 @@ class RepositoryGraph:
                 assignments.assignments
             )
 
+            class_name, _, method = function_name.rpartition(".")
+
+            is_initializer = (
+                method == "__init__"
+                or (
+                    is_test
+                    and class_name in test_classes
+                    and method in setup_methods
+                )
+            )
+
             for variable, values in assignments.assignments.items():
 
-                if len(values) != 1:
-                    continue
+                symbol = None
 
-                value = values[0]
+                if (
+                    len(values) == 1
+                    and isinstance(values[0], ast.Call)
+                ):
 
-                if not isinstance(value, ast.Call):
-                    continue
+                    constructor = ast.unparse(values[0].func)
 
-                constructor = ast.unparse(value.func)
-
-                symbol = self.resolve_constructor(
-                    constructor,
-                    imports,
-                    file_path
-                )
+                    symbol = self.resolve_constructor(
+                        constructor,
+                        imports,
+                        file_path
+                    )
 
                 if symbol:
-
                     instances[variable] = symbol
+
+                if (
+                    class_name
+                    and is_initializer
+                    and variable.startswith("self.")
+                ):
+
+                    class_attributes.setdefault(
+                        class_name, {}
+                    ).setdefault(
+                        variable, set()
+                    ).add(symbol)
 
             bindings[function_name] = instances
 
-            # Detect objects assigned to self attributes
-            if function_name.endswith(".__init__"):
+        # Inherit only unambiguous instance attributes
 
-                class_name = function_name.rsplit(".", 1)[0]
-
-                class_attributes[class_name] = {
-                    name: symbol
-                    for name, symbol in instances.items()
-                    if name.startswith("self.")
-                }
-
-        # Make constructor attributes available to class methods
         for function_name in bindings:
 
-            class_name = function_name.rpartition(".")[0]
+            class_name, _, method = function_name.rpartition(".")
 
-            inherited = {
-                name: symbol
-                for name, symbol in class_attributes.get(
-                    class_name, {}
-                ).items()
-                if name not in assigned_names[function_name]
-            }
+            if method == "__init__" or method in setup_methods:
+                continue
+
+            inherited = {}
+
+            for name, candidates in class_attributes.get(
+                class_name, {}
+            ).items():
+
+                if (
+                    len(candidates) == 1
+                    and None not in candidates
+                    and name not in assigned_names[function_name]
+                ):
+
+                    inherited[name] = next(iter(candidates))
 
             bindings[function_name] = {
                 **inherited,
@@ -380,6 +419,7 @@ class RepositoryGraph:
             }
 
         return bindings
+
 
     # Resolve object.method() calls
     def resolve_instance_call(self, target, instances):
@@ -400,6 +440,58 @@ class RepositoryGraph:
             return next(iter(matches))
 
         return None
+
+    def resolve_chained_constructor_call(
+        self,
+        target,
+        imports,
+        file_path
+    ):
+
+        if "(" not in target or len(target) > 8192:
+            return None
+
+        try:
+            expression = ast.parse(
+                target,
+                mode="eval"
+            ).body
+
+        except (SyntaxError, ValueError, RecursionError):
+            return None
+
+        if not isinstance(expression, ast.Attribute):
+            return None
+
+        receiver = expression.value
+
+        if not isinstance(receiver, ast.Call):
+            return None
+
+        if not isinstance(receiver.func, (ast.Name, ast.Attribute)):
+            return None
+
+        constructor = ast.unparse(receiver.func)
+
+        symbol = self.resolve_constructor(
+            constructor,
+            imports,
+            file_path
+        )
+
+        if symbol is None:
+            return None
+
+        matches = self.symbols.get(
+            f"{symbol}.{expression.attr}",
+            set()
+        )
+
+        if len(matches) == 1:
+            return next(iter(matches))
+
+        return None
+
 
     # Build repository-wide dependency graph
     def build(self, revision):
@@ -448,6 +540,15 @@ class RepositoryGraph:
                         target,
                         instances.get(call["caller"], {})
                     )
+
+                    # Resolve ClassName().method() calls
+                    if callee is None:
+
+                        callee = self.resolve_chained_constructor_call(
+                            target,
+                            imports,
+                            file_path
+                        )
 
                     # Resolve imported function calls
                     if callee is None:

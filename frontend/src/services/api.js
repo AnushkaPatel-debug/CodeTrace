@@ -35,14 +35,25 @@ api.interceptors.request.use(async (config) => {
 
 export async function runAnalysis({
   repositoryUrl,
-  base,
-  target,
+  pullRequestUrl,
+  base = "HEAD~1",
+  target = "HEAD",
 }) {
-  const response = await api.post("/repository-report", {
-    repository_url: repositoryUrl,
-    base,
-    target,
-  });
+
+  const payload = pullRequestUrl !== undefined
+    ? {
+        pull_request_url: pullRequestUrl,
+      }
+    : {
+        repository_url: repositoryUrl,
+        base,
+        target,
+      };
+
+  const response = await api.post(
+    "/repository-report",
+    payload
+  );
 
   return response.data.report;
 }

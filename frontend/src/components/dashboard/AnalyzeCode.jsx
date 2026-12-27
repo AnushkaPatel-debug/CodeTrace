@@ -4,6 +4,7 @@ import {
   GitFork,
   GitBranch,
   GitCompare,
+  GitPullRequest,
   Search,
   LoaderCircle,
   Info,
@@ -13,7 +14,11 @@ import { runAnalysis } from "../../services/api";
 
 export default function AnalyzeCode({ onAnalysisComplete }) {
 
+  const [mode, setMode] = useState("repository");
+
   const [repositoryUrl, setRepositoryUrl] = useState("");
+  const [pullRequestUrl, setPullRequestUrl] = useState("");
+
   const [base, setBase] = useState("HEAD~1");
   const [target, setTarget] = useState("HEAD");
 
@@ -23,17 +28,23 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
   const requestInProgress = useRef(false);
   const mounted = useRef(true);
 
-  useEffect(() => {
+  const isPullRequest = mode === "pull_request";
 
+  useEffect(() => {
     mounted.current = true;
 
     return () => {
       mounted.current = false;
     };
-
   }, []);
 
-  // Execute repository analysis
+  function changeMode(nextMode) {
+    setMode(nextMode);
+    setError("");
+  }
+
+  // Execute the selected analysis mode
+
   async function handleAnalyze(event) {
 
     event.preventDefault();
@@ -47,11 +58,17 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
 
     try {
 
-      const result = await runAnalysis({
-        repositoryUrl: repositoryUrl.trim(),
-        base: base.trim(),
-        target: target.trim(),
-      });
+      const payload = isPullRequest
+        ? {
+            pullRequestUrl: pullRequestUrl.trim(),
+          }
+        : {
+            repositoryUrl: repositoryUrl.trim(),
+            base: base.trim(),
+            target: target.trim(),
+          };
+
+      const result = await runAnalysis(payload);
 
       if (mounted.current) {
         onAnalysisComplete(result);
@@ -68,7 +85,7 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
           ? detail
           : Array.isArray(detail)
             ? detail.map((item) => item.msg).join("; ")
-            : error.message || "Repository analysis failed."
+            : error.message || "Analysis failed."
       );
 
     } finally {
@@ -84,6 +101,14 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
   const inputStyle =
     "mt-2 w-full rounded-xl border border-white/15 bg-slate-500/5 px-4 py-3 text-sm outline-none focus:border-violet-400 disabled:opacity-60";
 
+  const modeStyle = (active) =>
+    `rounded-xl border p-5 text-left transition
+    disabled:opacity-60 ${
+      active
+        ? "border-violet-500 bg-violet-500/10"
+        : "border-white/10 hover:bg-white/5"
+    }`;
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
 
@@ -93,96 +118,206 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
       >
 
         {/* Header */}
+
         <div className="flex items-start gap-4">
 
           <div className="rounded-xl bg-violet-500/15 p-3 text-violet-400">
-            <GitFork size={26} />
+            {isPullRequest
+              ? <GitPullRequest size={26} />
+              : <GitFork size={26} />}
           </div>
 
           <div>
 
             <h2 className="text-xl font-semibold">
-              Analyze GitHub Repository
+              Analyze GitHub Code
             </h2>
 
             <p className="mt-1 text-sm text-slate-400">
-              Compare Git commits and discover their impact
-              across an entire Python repository.
+              Discover the impact of changes across
+              public Python repositories.
             </p>
 
           </div>
 
         </div>
 
-        {/* GitHub URL */}
-        <label className="block text-sm font-medium">
+        {/* Analysis mode */}
 
-          Repository URL
+        <div className="grid gap-4 sm:grid-cols-2">
 
-          <input
-            required
+          <button
+            type="button"
             disabled={loading}
-            maxLength={250}
-            className={inputStyle}
-            placeholder="https://github.com/owner/repository"
-            value={repositoryUrl}
-            onChange={(e) =>
-              setRepositoryUrl(e.target.value)
-            }
-          />
+            aria-pressed={mode === "repository"}
+            onClick={() => changeMode("repository")}
+            className={modeStyle(mode === "repository")}
+          >
 
-        </label>
-
-        {/* Git revisions */}
-        <div className="grid gap-5 sm:grid-cols-2">
-
-          <label className="block text-sm font-medium">
-
-            <span className="flex items-center gap-2">
-              <GitBranch size={16} />
-              Base Revision
-            </span>
-
-            <input
-              required
-              disabled={loading}
-              maxLength={200}
-              className={inputStyle}
-              value={base}
-              onChange={(e) => setBase(e.target.value)}
+            <GitFork
+              size={24}
+              className="mb-3 text-violet-400"
             />
 
-            <span className="mt-2 block text-xs text-slate-400">
-              HEAD~1 means the first parent of the selected target.
-            </span>
+            <h3 className="font-semibold">
+              Repository
+            </h3>
 
-          </label>
+            <p className="mt-1 text-xs text-slate-400">
+              Compare two branches, tags or commits.
+            </p>
 
-          <label className="block text-sm font-medium">
+          </button>
 
-            <span className="flex items-center gap-2">
-              <GitCompare size={16} />
-              Target Revision
-            </span>
+          <button
+            type="button"
+            disabled={loading}
+            aria-pressed={isPullRequest}
+            onClick={() => changeMode("pull_request")}
+            className={modeStyle(isPullRequest)}
+          >
 
-            <input
-              required
-              disabled={loading}
-              maxLength={200}
-              className={inputStyle}
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
+            <GitPullRequest
+              size={24}
+              className="mb-3 text-violet-400"
             />
 
-            <span className="mt-2 block text-xs text-slate-400">
-              HEAD, branch name, tag reference or commit SHA.
-            </span>
+            <h3 className="font-semibold">
+              Pull Request
+            </h3>
 
-          </label>
+            <p className="mt-1 text-xs text-slate-400">
+              Analyze changes proposed in a GitHub PR.
+            </p>
+
+          </button>
 
         </div>
 
+        {/* Pull request mode */}
+
+        {isPullRequest ? (
+
+          <div className="space-y-4">
+
+            <label className="block text-sm font-medium">
+
+              GitHub Pull Request URL
+
+              <input
+                type="url"
+                required
+                disabled={loading}
+                maxLength={300}
+                className={inputStyle}
+                placeholder="https://github.com/owner/repository/pull/123"
+                value={pullRequestUrl}
+                onChange={(e) =>
+                  setPullRequestUrl(e.target.value)
+                }
+              />
+
+            </label>
+
+            <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-4 text-sm text-slate-400">
+
+              <p className="mb-2 font-medium text-violet-400">
+                Automatic revision detection
+              </p>
+
+              CodeTrace resolves the pull request's
+              target commit and merge base automatically.
+
+            </div>
+
+          </div>
+
+        ) : (
+
+          <div className="space-y-5">
+
+            {/* Repository URL */}
+
+            <label className="block text-sm font-medium">
+
+              Repository URL
+
+              <input
+                required
+                disabled={loading}
+                maxLength={250}
+                className={inputStyle}
+                placeholder="https://github.com/owner/repository"
+                value={repositoryUrl}
+                onChange={(e) =>
+                  setRepositoryUrl(e.target.value)
+                }
+              />
+
+            </label>
+
+            {/* Git revisions */}
+
+            <div className="grid gap-5 sm:grid-cols-2">
+
+              <label className="block text-sm font-medium">
+
+                <span className="flex items-center gap-2">
+                  <GitBranch size={16} />
+                  Base Revision
+                </span>
+
+                <input
+                  required
+                  disabled={loading}
+                  maxLength={200}
+                  className={inputStyle}
+                  value={base}
+                  onChange={(e) =>
+                    setBase(e.target.value)
+                  }
+                />
+
+                <span className="mt-2 block text-xs text-slate-400">
+                  HEAD~1 means the first parent of the
+                  selected target.
+                </span>
+
+              </label>
+
+              <label className="block text-sm font-medium">
+
+                <span className="flex items-center gap-2">
+                  <GitCompare size={16} />
+                  Target Revision
+                </span>
+
+                <input
+                  required
+                  disabled={loading}
+                  maxLength={200}
+                  className={inputStyle}
+                  value={target}
+                  onChange={(e) =>
+                    setTarget(e.target.value)
+                  }
+                />
+
+                <span className="mt-2 block text-xs text-slate-400">
+                  HEAD, branch name, tag reference
+                  or commit SHA.
+                </span>
+
+              </label>
+
+            </div>
+
+          </div>
+
+        )}
+
         {/* Information */}
+
         <div className="flex items-start gap-3 rounded-xl border border-violet-500/20 bg-violet-500/5 p-4 text-sm text-slate-400">
 
           <Info
@@ -191,35 +326,43 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
           />
 
           <p>
-            CodeTrace performs static analysis of public Python
-            repositories and automatically discovers regression
-            tests without executing repository code.
+            CodeTrace analyzes Python source code and
+            discovers regression tests without executing
+            repository code.
           </p>
 
         </div>
 
         {/* Errors */}
+
         {error && (
+
           <p
             role="alert"
             className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400"
           >
             {error}
           </p>
+
         )}
 
-        {/* Loading status */}
+        {/* Loading */}
+
         {loading && (
+
           <p
             role="status"
             className="text-sm text-violet-400"
           >
-            Fetching Git commits and analyzing repository
-            dependencies. Please wait...
+            {isPullRequest
+              ? "Resolving pull request and analyzing dependencies..."
+              : "Fetching Git commits and analyzing dependencies..."}
           </p>
+
         )}
 
         {/* Submit button */}
+
         <button
           type="submit"
           disabled={loading}
@@ -227,14 +370,19 @@ export default function AnalyzeCode({ onAnalysisComplete }) {
         >
 
           {loading ? (
-            <LoaderCircle size={19} className="animate-spin" />
+            <LoaderCircle
+              size={19}
+              className="animate-spin"
+            />
           ) : (
             <Search size={19} />
           )}
 
           {loading
-            ? "Analyzing Repository..."
-            : "Analyze Repository"}
+            ? "Analyzing..."
+            : isPullRequest
+              ? "Analyze Pull Request"
+              : "Analyze Repository"}
 
         </button>
 

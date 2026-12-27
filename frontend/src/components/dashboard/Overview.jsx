@@ -6,6 +6,7 @@ import {
   GitCompare,
   ArrowRight,
   GitBranch,
+  GitPullRequest,
 } from "lucide-react";
 
 import MetricCard from "./MetricCard";
