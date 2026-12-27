@@ -171,6 +171,24 @@ import {
               <p className="mt-1 text-xs text-slate-400">
                 {ai.reason || "AI explanation unavailable."}
               </p>
+              {ai.validation_errors?.length > 0 && (
+  <details className="mt-4">
+    <summary className="cursor-pointer text-sm text-amber-400">
+      View Validation Errors ({ai.validation_errors.length})
+    </summary>
+
+    <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+      {ai.validation_errors.map((error, index) => (
+        <p
+          key={index}
+          className="break-all rounded-lg bg-red-500/5 p-2 text-xs text-red-400"
+        >
+          {error}
+        </p>
+      ))}
+    </div>
+  </details>
+)}
             </div>
   
           </div>

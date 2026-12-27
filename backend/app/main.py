@@ -1,3 +1,4 @@
+from app.api.repository import router as repository_router
 import os
 
 from fastapi import FastAPI, Request, Depends
@@ -123,6 +124,11 @@ app.include_router(
 
 app.include_router(
     intelligent_router,
+    prefix="/api/v1",
+    dependencies=[Depends(require_authenticated_user)]
+)
+app.include_router(
+    repository_router,
     prefix="/api/v1",
     dependencies=[Depends(require_authenticated_user)]
 )

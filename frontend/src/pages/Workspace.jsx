@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
@@ -91,10 +91,37 @@ export default function Workspace() {
   const navigate = useNavigate();
 
   // Default workspace section
-  const [activeSection, setActiveSection] = useState("analyze");
+  const [report, setReport] = useState(() => {
+    if (PUBLIC_MODE) return null;
 
-  // Store backend analysis report
-  const [report, setReport] = useState(null);
+    try {
+      const saved = sessionStorage.getItem("codetrace_report");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [activeSection, setActiveSection] = useState(
+    report ? "overview" : "analyze"
+  );
+
+  useEffect(() => {
+    if (PUBLIC_MODE) return;
+
+    try {
+      if (report) {
+        sessionStorage.setItem(
+          "codetrace_report",
+          JSON.stringify(report)
+        );
+      } else {
+        sessionStorage.removeItem("codetrace_report");
+      }
+    } catch (error) {
+      console.warn("Unable to save analysis:", error);
+    }
+  }, [report]);
 
   // AI generation status
   const [aiLoading, setAiLoading] = useState(false);

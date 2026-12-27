@@ -1,410 +1,245 @@
-import { useState, useEffect, useRef } from "react";
-import Editor from "@monaco-editor/react";
-import { runAnalysis, PUBLIC_MODE } from "../../services/api";
+import { useState, useRef, useEffect } from "react";
+
 import {
-  Code2,
+  GitFork,
   GitBranch,
-  FileCode2,
-  FlaskConical,
-  Play,
-  RotateCcw,
-  Sparkles,
+  GitCompare,
+  Search,
+  LoaderCircle,
+  Info,
 } from "lucide-react";
 
-// Sample Python test source
-const sampleTests = `def test_payment():
-    payment()
-
-def test_checkout():
-    checkout()
-
-def test_place_order():
-    place_order()
-
-def test_refund():
-    refund()
-`;
+import { runAnalysis } from "../../services/api";
 
 export default function AnalyzeCode({ onAnalysisComplete }) {
 
-  // Restore previously saved inputs
-    // Restore local inputs or initialize public demo
-    const [filePath, setFilePath] = useState(
-      () => PUBLIC_MODE
-        ? "sample.py"
-        : localStorage.getItem("codetrace_filePath") ?? ""
-    );
-  
-    const [base, setBase] = useState(
-      () => PUBLIC_MODE
-        ? "HEAD~1"
-        : localStorage.getItem("codetrace_base") ?? "HEAD~1"
-    );
-  
-    const [target, setTarget] = useState(
-      () => PUBLIC_MODE
-        ? "HEAD"
-        : localStorage.getItem("codetrace_target") ?? "HEAD"
-    );
-  
-    const [testSource, setTestSource] = useState(
-      () => PUBLIC_MODE
-        ? sampleTests
-        : localStorage.getItem("codetrace_testSource") ?? ""
-    );
+  const [repositoryUrl, setRepositoryUrl] = useState("");
+  const [base, setBase] = useState("HEAD~1");
+  const [target, setTarget] = useState("HEAD");
 
-  const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [error, setError] = useState("");
 
-  // Prevent duplicate submissions
   const requestInProgress = useRef(false);
-
-  // Ignore responses after leaving this component
-  const isMounted = useRef(true);
+  const mounted = useRef(true);
 
   useEffect(() => {
-    isMounted.current = true;
+
+    mounted.current = true;
 
     return () => {
-      isMounted.current = false;
+      mounted.current = false;
     };
+
   }, []);
 
-  // Automatically save analysis inputs
-    // Automatically save local analysis inputs
-    useEffect(() => {
-      if (PUBLIC_MODE) return;
-    localStorage.setItem("codetrace_filePath", filePath);
-    localStorage.setItem("codetrace_base", base);
-    localStorage.setItem("codetrace_target", target);
-    localStorage.setItem("codetrace_testSource", testSource);
-  }, [filePath, base, target, testSource]);
-
-  // Load sample analysis inputs
-  function loadSample() {
-    if (requestInProgress.current) return;
-
-    setFilePath("sample.py");
-    setBase("HEAD~1");
-    setTarget("HEAD");
-    setTestSource(sampleTests);
-    setMessage("");
-    setHasError(false);
-  }
-
-  // Reset analysis inputs
-  function resetForm() {
-    if (requestInProgress.current) return;
-
-    setFilePath(PUBLIC_MODE ? "sample.py" : "");
-    setBase("HEAD~1");
-    setTarget("HEAD");
-    setTestSource(PUBLIC_MODE ? sampleTests : "");
-    setMessage("");
-    setHasError(false);
-  }
-
-  // Display validation or API errors
-  function showError(text) {
-    setMessage(text);
-    setHasError(true);
-  }
-
-  // Validate inputs and execute analysis
+  // Execute repository analysis
   async function handleAnalyze(event) {
+
     event.preventDefault();
 
     if (requestInProgress.current) return;
 
-    setMessage("");
-    setHasError(false);
+    setError("");
+    setLoading(true);
 
-    // Validate Python file path
-    if (!filePath.trim().endsWith(".py")) {
-      showError("Please enter a valid Python file path.");
-      return;
-    }
-
-    // Validate Git revisions
-    if (!base.trim() || !target.trim()) {
-      showError("Both Git revisions are required.");
-      return;
-    }
-
-    // Validate test source
-    if (!testSource.trim()) {
-      showError("Please provide Python test source.");
-      return;
-    }
+    requestInProgress.current = true;
 
     try {
-      requestInProgress.current = true;
-      setLoading(true);
-      setMessage("Analyzing code changes...");
 
-      // Request static analysis from FastAPI
       const result = await runAnalysis({
-        filePath: filePath.trim(),
+        repositoryUrl: repositoryUrl.trim(),
         base: base.trim(),
         target: target.trim(),
-        testSource,
       });
 
-      // Ignore outdated responses after navigation
-      if (!isMounted.current) return;
-
-      setMessage("Analysis completed successfully!");
-
-      // Share report with Workspace exactly once
-      onAnalysisComplete(result);
+      if (mounted.current) {
+        onAnalysisComplete(result);
+      }
 
     } catch (error) {
 
-      if (!isMounted.current) return;
+      if (!mounted.current) return;
 
       const detail = error.response?.data?.detail;
 
-      const errorMessage =
+      setError(
         typeof detail === "string"
           ? detail
-          : detail?.message ||
-            error.message ||
-            "Analysis failed.";
-
-      showError(errorMessage);
+          : Array.isArray(detail)
+            ? detail.map((item) => item.msg).join("; ")
+            : error.message || "Repository analysis failed."
+      );
 
     } finally {
 
       requestInProgress.current = false;
 
-      if (isMounted.current) {
+      if (mounted.current) {
         setLoading(false);
       }
     }
   }
 
   const inputStyle =
-    "mt-2 w-full rounded-xl border border-white/10 bg-[#080b14] px-4 py-3 text-sm text-white outline-none transition focus:border-violet-500 disabled:cursor-not-allowed disabled:opacity-60";
+    "mt-2 w-full rounded-xl border border-white/15 bg-slate-500/5 px-4 py-3 text-sm outline-none focus:border-violet-400 disabled:opacity-60";
 
   return (
-    <form
-      onSubmit={handleAnalyze}
-      className="space-y-6"
-    >
-{PUBLIC_MODE && (
-  <div className="rounded-xl border border-violet-500/20 bg-violet-500/10 p-4 text-sm text-violet-300">
-    <strong>Interactive Public Demo</strong>
-    <p className="mt-1">
-      Explore CodeTrace using a predefined payment system
-      repository. Custom repository analysis is available
-      in the local version.
-    </p>
-  </div>
-)}
-      {/* Analysis configuration */}
-      <div className="glass-panel p-6">
+    <div className="mx-auto max-w-4xl space-y-6">
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <form
+        onSubmit={handleAnalyze}
+        className="glass-panel space-y-6 p-6 md:p-8"
+      >
 
-          <div className="flex items-center gap-3">
+        {/* Header */}
+        <div className="flex items-start gap-4">
 
-            <GitBranch
-              size={24}
-              className="text-violet-400"
-            />
+          <div className="rounded-xl bg-violet-500/15 p-3 text-violet-400">
+            <GitFork size={26} />
+          </div>
 
-            <h2 className="text-lg font-semibold">
-              Analysis Configuration
+          <div>
+
+            <h2 className="text-xl font-semibold">
+              Analyze GitHub Repository
             </h2>
+
+            <p className="mt-1 text-sm text-slate-400">
+              Compare Git commits and discover their impact
+              across an entire Python repository.
+            </p>
 
           </div>
 
-          <button
-            type="button"
-            onClick={loadSample}
-            disabled={loading || PUBLIC_MODE}
-            className="flex items-center gap-2 rounded-lg border border-violet-500/20 bg-violet-500/10 px-4 py-2 text-sm text-violet-300 hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Sparkles size={16} />
-            Load Sample
-          </button>
-
         </div>
 
-        {/* Python file path */}
-        <label className="block">
+        {/* GitHub URL */}
+        <label className="block text-sm font-medium">
 
-          <span className="flex items-center gap-2 text-sm text-slate-300">
-            <FileCode2 size={16} />
-            Python File Path
-          </span>
+          Repository URL
 
           <input
-            type="text"
-            value={filePath}
-            onChange={(e) => setFilePath(e.target.value)}
-            placeholder="e.g. sample.py"
-            className={inputStyle}
-            disabled={loading || PUBLIC_MODE}
             required
+            disabled={loading}
+            maxLength={250}
+            className={inputStyle}
+            placeholder="https://github.com/owner/repository"
+            value={repositoryUrl}
+            onChange={(e) =>
+              setRepositoryUrl(e.target.value)
+            }
           />
 
         </label>
 
-        <p className="mt-2 text-xs text-slate-500">
-          Enter a file path relative to the configured Git repository.
-        </p>
-
         {/* Git revisions */}
-        <div className="mt-6 grid gap-5 md:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2">
 
-          <label>
+          <label className="block text-sm font-medium">
 
-            <span className="text-sm text-slate-300">
+            <span className="flex items-center gap-2">
+              <GitBranch size={16} />
               Base Revision
             </span>
 
             <input
+              required
+              disabled={loading}
+              maxLength={200}
+              className={inputStyle}
               value={base}
               onChange={(e) => setBase(e.target.value)}
-              placeholder="HEAD~1"
-              className={inputStyle}
-              disabled={loading || PUBLIC_MODE}
-              required
             />
+
+            <span className="mt-2 block text-xs text-slate-400">
+              HEAD~1 means the first parent of the selected target.
+            </span>
 
           </label>
 
-          <label>
+          <label className="block text-sm font-medium">
 
-            <span className="text-sm text-slate-300">
+            <span className="flex items-center gap-2">
+              <GitCompare size={16} />
               Target Revision
             </span>
 
             <input
+              required
+              disabled={loading}
+              maxLength={200}
+              className={inputStyle}
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              placeholder="HEAD"
-              className={inputStyle}
-              disabled={loading || PUBLIC_MODE}
-              required
             />
+
+            <span className="mt-2 block text-xs text-slate-400">
+              HEAD, branch name, tag reference or commit SHA.
+            </span>
 
           </label>
 
         </div>
 
-      </div>
+        {/* Information */}
+        <div className="flex items-start gap-3 rounded-xl border border-violet-500/20 bg-violet-500/5 p-4 text-sm text-slate-400">
 
-      {/* Monaco code editor */}
-      <div className="glass-panel overflow-hidden">
+          <Info
+            size={19}
+            className="shrink-0 text-violet-400"
+          />
 
-        <div className="flex items-center justify-between border-b border-white/10 p-5">
-
-          <div className="flex items-center gap-3">
-
-            <FlaskConical
-              size={22}
-              className="text-teal-400"
-            />
-
-            <div>
-
-              <h2 className="font-semibold">
-                Test Source
-              </h2>
-
-              <p className="mt-1 text-xs text-slate-400">
-                Provide your Python regression tests
-              </p>
-
-            </div>
-
-          </div>
-
-          <span className="flex items-center gap-2 text-xs text-slate-400">
-            <Code2 size={15} />
-            Python
-          </span>
+          <p>
+            CodeTrace performs static analysis of public Python
+            repositories and automatically discovers regression
+            tests without executing repository code.
+          </p>
 
         </div>
 
-        <Editor
-          height="350px"
-          defaultLanguage="python"
-          theme="vs-dark"
-          value={testSource}
-          onChange={(value) => setTestSource(value ?? "")}
-          options={{
-            fontSize: 14,
-            fontFamily: "JetBrains Mono, monospace",
-            minimap: { enabled: false },
-            automaticLayout: true,
-            scrollBeyondLastLine: false,
-            lineNumbers: "on",
-            tabSize: 4,
-            wordWrap: "on",
-            padding: { top: 16 },
-            smoothScrolling: true,
-            readOnly: loading || PUBLIC_MODE,
-            scrollbar: {
-              alwaysConsumeMouseWheel: false,
-            },
-          }}
-        />
+        {/* Errors */}
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400"
+          >
+            {error}
+          </p>
+        )}
 
-      </div>
+        {/* Loading status */}
+        {loading && (
+          <p
+            role="status"
+            className="text-sm text-violet-400"
+          >
+            Fetching Git commits and analyzing repository
+            dependencies. Please wait...
+          </p>
+        )}
 
-      {/* Analysis controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-
+        {/* Submit button */}
         <button
-          type="button"
-          onClick={resetForm}
-          disabled={loading || PUBLIC_MODE}
-          className="flex items-center gap-2 rounded-xl border border-white/10 px-5 py-3 text-sm text-slate-400 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RotateCcw size={17} />
-          Reset
-        </button>
-
-        <button
-  type="submit"
-  disabled={loading}
-          className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+          type="submit"
+          disabled={loading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 font-semibold text-white hover:brightness-110 disabled:opacity-50"
         >
 
           {loading ? (
-            <>
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              Analyzing...
-            </>
+            <LoaderCircle size={19} className="animate-spin" />
           ) : (
-            <>
-              <Play size={18} />
-              Run Analysis
-            </>
+            <Search size={19} />
           )}
+
+          {loading
+            ? "Analyzing Repository..."
+            : "Analyze Repository"}
 
         </button>
 
-      </div>
+      </form>
 
-      {/* Display analysis status or error */}
-      {message && (
-        <div
-          role={hasError ? "alert" : "status"}
-          className={`rounded-xl border p-4 text-sm ${
-            hasError
-              ? "border-red-500/20 bg-red-500/10 text-red-400"
-              : "border-violet-500/20 bg-violet-500/10 text-violet-300"
-          }`}
-        >
-          {message}
-        </div>
-      )}
-
-    </form>
+    </div>
   );
 }

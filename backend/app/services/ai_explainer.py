@@ -1,3 +1,4 @@
+
 import requests
 from groq import APIError, APITimeoutError, APIConnectionError
 from app.services.prompt_builder import PromptBuilder
@@ -5,6 +6,9 @@ from app.services.llm_service import LLMService
 from app.services.output_validator import OutputValidator
 from app.services.fallback_explainer import FallbackExplainer
 from app.services.ai_cache import ai_cache
+from app.services.repository_ai_explainer import (
+    generate_repository_insights
+)
 
 from app.core.security import (
     PUBLIC_MODE,
@@ -46,6 +50,12 @@ class AIExplainer:
         return self._generate_explanation(report)
 
     def _generate_explanation(self, report: dict):
+        if report.get("repository_url"):
+            return generate_repository_insights(
+                report,
+                self.llm_service,
+                self.generate_fallback
+            )
 
         # Build prompt from original analysis data
         prompt = self.prompt_builder.build_prompt(report)

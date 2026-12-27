@@ -51,9 +51,10 @@ class LLMService:
             "prompt": prompt,
             "stream": False,
             "options": {
-                "temperature": 0,
-                "num_predict": 300
-            }
+    "temperature": 0,
+    "num_predict": 1800,
+    "num_ctx": 8192
+}
         }
 
         response = requests.post(

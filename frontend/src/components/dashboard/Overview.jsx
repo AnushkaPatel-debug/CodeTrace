@@ -5,6 +5,7 @@ import {
   FlaskConical,
   GitCompare,
   ArrowRight,
+  GitBranch,
 } from "lucide-react";
 
 import MetricCard from "./MetricCard";
@@ -19,19 +20,7 @@ export default function Overview({
   onViewChanges,
   onViewTests,
 }) {
-  // Retrieve actual backend analysis results
-  const summary = report?.summary;
-  const risk = report?.risk_analysis;
-  const testing = report?.test_recommendations?.summary;
 
-  const riskColors = {
-    LOW: "#22c55e",
-    MEDIUM: "#eab308",
-    HIGH: "#f97316",
-    CRITICAL: "#ef4444",
-  };
-
-  // Display empty state before analysis
   if (!report) {
     return (
       <div className="glass-panel flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
@@ -42,31 +31,127 @@ export default function Overview({
         </h2>
 
         <p className="mt-3 text-sm text-slate-400">
-          Run a code analysis to view dependencies, risk scores
-          and regression test recommendations.
+          Analyze a GitHub repository to view your report.
         </p>
       </div>
     );
   }
 
+  const summary = report.summary;
+
+  const risk = report.risk_analysis;
+
+  const testing = report.test_recommendations?.summary;
+
+  const skipped = report.skipped_files ?? [];
+
+  const unresolved =
+    report.dependency_graph?.new?.summary?.unresolved_calls;
+
+  const riskColors = {
+    LOW: "#22c55e",
+    MEDIUM: "#eab308",
+    HIGH: "#f97316",
+    CRITICAL: "#ef4444",
+  };
+
   return (
     <div className="space-y-6">
 
-      {/* Report information */}
-      <div className="glass-panel flex flex-wrap items-center justify-between gap-3 p-5">
-        <div>
-          <p className="text-xs text-slate-400">
-            ANALYZED FILE
-          </p>
+      {/* Repository information */}
+      <div className="glass-panel space-y-5 p-6">
 
-          <h2 className="mt-1 font-semibold">
-            {report.file_path}
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+
+          <div>
+
+            <p className="text-xs text-slate-400">
+              ANALYZED REPOSITORY
+            </p>
+
+            <h2 className="mt-2 break-all text-xl font-semibold">
+              {report.file_path}
+            </h2>
+
+            {report.repository_url && (
+              <a
+                href={report.repository_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 block break-all text-sm text-violet-400 hover:underline"
+              >
+                {report.repository_url}
+              </a>
+            )}
+
+          </div>
+
+          <span className="rounded-full bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-500">
+            {skipped.length
+              ? "Completed with exclusions"
+              : "Analysis Complete"}
+          </span>
+
         </div>
 
-        <span className="rounded-full bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-500">
-          Analysis Complete
-        </span>
+        {/* Git commit information */}
+        {report.base_commit && report.target_commit && (
+          <div className="grid gap-4 sm:grid-cols-2">
+
+            <div className="rounded-xl border border-white/10 p-4">
+
+              <p className="flex items-center gap-2 text-xs text-slate-400">
+                <GitBranch size={15} />
+                Base Commit
+              </p>
+
+              <code className="mt-2 block break-all text-sm text-violet-400">
+                {report.base_commit}
+              </code>
+
+            </div>
+
+            <div className="rounded-xl border border-white/10 p-4">
+
+              <p className="flex items-center gap-2 text-xs text-slate-400">
+                <GitCompare size={15} />
+                Target Commit
+              </p>
+
+              <code className="mt-2 block break-all text-sm text-cyan-400">
+                {report.target_commit}
+              </code>
+
+            </div>
+
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-6 text-sm text-slate-400">
+
+          <span>
+            Changed files:{" "}
+            <strong>{report.changed_file_count ?? "—"}</strong>
+          </span>
+
+          <span>
+            Skipped files:{" "}
+            <strong>{skipped.length}</strong>
+          </span>
+
+          <span>
+            Unresolved production calls:{" "}
+            <strong>{unresolved ?? "—"}</strong>
+          </span>
+
+        </div>
+
+        <p className="text-xs leading-relaxed text-amber-400">
+          Static analysis may not resolve every dependency.
+          Module-level changes and dynamic runtime behavior
+          may require manual review.
+        </p>
+
       </div>
 
       {/* Dashboard metrics */}
@@ -77,7 +162,7 @@ export default function Overview({
           value={summary?.total_functions ?? "—"}
           icon={Code2}
           color="#a78bfa"
-          description="Functions detected"
+          description="Production functions"
         />
 
         <MetricCard
@@ -85,7 +170,7 @@ export default function Overview({
           value={summary?.total_affected ?? "—"}
           icon={Network}
           color="#22d3ee"
-          description="Potential downstream impact"
+          description="Potential impact"
         />
 
         <MetricCard
@@ -93,147 +178,133 @@ export default function Overview({
           value={risk?.risk_score ?? "—"}
           icon={ShieldAlert}
           color={riskColors[risk?.risk_level] ?? "#94a3b8"}
-          description={
-            risk ? `${risk.risk_level} RISK` : "Not analyzed"
-          }
+          description={risk ? `${risk.risk_level} RISK` : "Not analyzed"}
         />
 
         <MetricCard
-          title="Potential Test Reduction"
+          title="Prioritized Tests"
           value={
             testing
-              ? `${testing.potential_test_reduction}%`
+              ? `${testing.recommended_tests}/${testing.total_tests}`
               : "—"
           }
           icon={FlaskConical}
           color="#2dd4bf"
-          description="Estimated by test count"
+          description="Discovered regression tests"
         />
+
       </div>
 
       {/* Risk analysis */}
       <RiskCenter risk={risk} />
 
-      {/* Git changes summary */}
+      {/* Git changes */}
       <div className="glass-panel p-6">
 
         <div className="flex flex-wrap items-center justify-between gap-4">
 
-          <div className="flex items-center gap-3">
-            <GitCompare
-              size={24}
-              className="text-violet-400"
-            />
+          <div>
+            <h2 className="text-lg font-semibold">Git Changes</h2>
 
-            <div>
-              <h2 className="text-lg font-semibold">
-                Git Changes
-              </h2>
-
-              <p className="text-sm text-slate-400">
-                Explore function-level modifications.
-              </p>
-            </div>
+            <p className="text-sm text-slate-400">
+              Function-level changes across the repository.
+            </p>
           </div>
 
           <button
-            type="button"
             onClick={onViewChanges}
-            className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-violet-500"
+            className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm text-white"
           >
             View Git Changes
             <ArrowRight size={16} />
           </button>
+
         </div>
 
-        {/* Change counts */}
         <div className="mt-6 grid grid-cols-3 gap-3">
 
           <div className="rounded-xl bg-emerald-500/10 p-4">
             <p className="text-2xl font-bold text-emerald-500">
-              {report.added?.length ?? "—"}
+              {report.added?.length ?? 0}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Added
-            </p>
+            <p className="text-xs text-slate-400">Added</p>
           </div>
 
           <div className="rounded-xl bg-yellow-500/10 p-4">
             <p className="text-2xl font-bold text-yellow-500">
-              {report.modified?.length ?? "—"}
+              {report.modified?.length ?? 0}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Modified
-            </p>
+            <p className="text-xs text-slate-400">Modified</p>
           </div>
 
           <div className="rounded-xl bg-red-500/10 p-4">
             <p className="text-2xl font-bold text-red-500">
-              {report.deleted?.length ?? "—"}
+              {report.deleted?.length ?? 0}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Deleted
-            </p>
+            <p className="text-xs text-slate-400">Deleted</p>
           </div>
+
         </div>
+
       </div>
 
       {/* Test recommendations */}
       {testing && (
-        <div className="glass-panel p-6">
+        <div className="glass-panel space-y-4 p-6">
 
           <div className="flex flex-wrap items-center justify-between gap-4">
 
             <div>
+
               <h2 className="text-lg font-semibold">
-                Test Recommendations
+                Regression Test Recommendations
               </h2>
 
-              <p className="text-sm text-slate-400">
-                {testing.recommended_tests} of{" "}
-                {testing.total_tests} tests recommended.
+              <p className="mt-2 text-sm text-slate-400">
+                {testing.recommended_tests} of {testing.total_tests}
+                {" "} tests prioritized.
               </p>
+
             </div>
 
             <button
-              type="button"
               onClick={onViewTests}
-              className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-violet-500"
+              className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm text-white"
             >
               View Recommended Tests
               <ArrowRight size={16} />
             </button>
+
           </div>
 
-          <div className="mt-5 rounded-xl bg-cyan-500/10 p-4">
+          <div className="rounded-xl bg-cyan-500/10 p-4">
 
             <p className="text-3xl font-bold text-cyan-400">
-              {testing.potential_test_reduction}%
+              {testing.other_tests}
             </p>
 
             <p className="text-sm text-slate-400">
-              Potential test count reduction
+              Unprioritized tests
             </p>
 
-            <p className="mt-2 text-xs text-slate-400">
-              Static recommendations do not guarantee that
-              remaining tests can safely be skipped.
-            </p>
           </div>
+
+          <p className="text-xs text-amber-400">
+            Unprioritized tests are not guaranteed safe to skip.
+          </p>
+
         </div>
       )}
 
-      {/* AI insights */}
       <AIInsights
         ai={report.ai_explanation}
         loading={aiLoading}
         error={aiError}
       />
 
-      {/* Actual dependency graph */}
       <DependencyGraph
-        key={JSON.stringify(report?.dependency_graph)}
-        graph={report?.dependency_graph}
+        key={JSON.stringify(report.dependency_graph)}
+        graph={report.dependency_graph}
       />
 
     </div>
