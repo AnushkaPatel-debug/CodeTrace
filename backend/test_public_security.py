@@ -1,7 +1,6 @@
 import os
 import unittest
 
-from contextlib import contextmanager
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -201,7 +200,10 @@ class TestPublicRepositoryAPI(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
-                    "ENABLE_PUBLIC_REPOSITORY_ANALYSIS": "true"
+                    "ENABLE_PUBLIC_REPOSITORY_ANALYSIS": "true",
+                    "PUBLIC_PREVIEW_USER_IDS": (
+                        f"{self.owner},{self.other_user}"
+                    )
                 }
             )
         ]
@@ -243,35 +245,12 @@ class TestPublicRepositoryAPI(unittest.TestCase):
 
     def test_repository_report_storage(self):
 
-        @contextmanager
-        def mock_repository(*args):
+        with patch.object(
+            repository_api,
+            "run_analysis_worker"
+        ) as worker:
 
-            yield {
-                "repo_path": "/unused",
-                "base_commit": "base",
-                "target_commit": "target",
-                "repository_url": (
-                    "https://github.com/pallets/itsdangerous"
-                )
-            }
-
-        with (
-            patch.object(
-                repository_api,
-                "fetched_repository",
-                mock_repository
-            ),
-            patch.object(
-                repository_api,
-                "RepositoryAnalyzer"
-            ),
-            patch.object(
-                repository_api,
-                "RepositoryReport"
-            ) as engine
-        ):
-
-            engine.return_value.generate_report.return_value = {
+            worker.return_value = {
                 "risk_score": 29.03
             }
 
@@ -282,6 +261,8 @@ class TestPublicRepositoryAPI(unittest.TestCase):
                     "repository_url": "pallets/itsdangerous"
                 }
             )
+
+            worker.assert_called_once()
 
         self.assertEqual(response.status_code, 200)
 

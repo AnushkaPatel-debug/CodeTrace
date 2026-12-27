@@ -170,6 +170,11 @@ def run_git(
     max_repo_bytes=None
 ):
 
+    inside_worker = (
+        os.getenv("CODETRACE_ANALYSIS_WORKER") == "1"
+        and os.getpid() == os.getpgrp()
+    )
+
     allowed_env = {
         "PATH",
         "HOME",
@@ -212,7 +217,7 @@ def run_git(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            start_new_session=True,
+            start_new_session=not inside_worker,
             env=env
         )
 
@@ -398,7 +403,11 @@ def run_git(
     finally:
 
         if not finished:
-            terminate_git(process)
+
+            if inside_worker:
+                os.killpg(os.getpgrp(), signal.SIGKILL)
+            else:
+                terminate_git(process)
 
         process.stdout.close()
         process.stderr.close()

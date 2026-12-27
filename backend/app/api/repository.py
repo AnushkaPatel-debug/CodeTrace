@@ -31,11 +31,12 @@ from app.services.github_pull_request import (
 from app.services.repository_analysis import RepositoryAnalyzer
 from app.services.repository_report import RepositoryReport
 from app.services.ai_explainer import AIExplainer
+from app.services.analysis_worker import run_analysis_worker
 
 
 router = APIRouter()
 
-analysis_slots = BoundedSemaphore(2)
+analysis_slots = BoundedSemaphore(1 if PUBLIC_MODE else 2)
 ai_slots = BoundedSemaphore(1)
 
 
@@ -62,6 +63,28 @@ def get_user_id(request):
         raise HTTPException(
             status_code=401,
             detail="Authentication required."
+        )
+
+    approved_users = {
+        value.strip()
+        for value in os.getenv(
+            "PUBLIC_PREVIEW_USER_IDS", ""
+        ).split(",")
+        if value.strip()
+    }
+
+    if not approved_users:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Preview access is not configured."
+        )
+
+    if user_id not in approved_users:
+
+        raise HTTPException(
+            status_code=403,
+            detail="Repository analysis is available to approved preview users."
         )
 
     return user_id
@@ -156,44 +179,50 @@ def analyze_repository(
                 detail="Repository analysis quota exceeded."
             )
 
-        if payload.pull_request_url:
+        if PUBLIC_MODE:
 
-            repository_context = fetched_pull_request(
-                payload.pull_request_url
-            )
-
-            analysis_mode = "pull_request"
+            report = run_analysis_worker(payload.model_dump())
 
         else:
 
-            repository_context = fetched_repository(
-                payload.repository_url,
-                payload.base,
-                payload.target
-            )
+            if payload.pull_request_url:
 
-            analysis_mode = "repository"
+                repository_context = fetched_pull_request(
+                    payload.pull_request_url
+                )
 
-        with repository_context as repo:
+                analysis_mode = "pull_request"
 
-            analyzer = RepositoryAnalyzer(
-                repo["repo_path"],
-                repo["base_commit"],
-                repo["target_commit"]
-            )
+            else:
 
-            engine = RepositoryReport(
-                analyzer,
-                repo["repository_url"]
-            )
+                repository_context = fetched_repository(
+                    payload.repository_url,
+                    payload.base,
+                    payload.target
+                )
 
-            report = engine.generate_report()
+                analysis_mode = "repository"
 
-            report["analysis_mode"] = analysis_mode
+            with repository_context as repo:
 
-            if analysis_mode == "pull_request":
+                analyzer = RepositoryAnalyzer(
+                    repo["repo_path"],
+                    repo["base_commit"],
+                    repo["target_commit"]
+                )
 
-                report["pull_request"] = repo["pull_request"]
+                engine = RepositoryReport(
+                    analyzer,
+                    repo["repository_url"]
+                )
+
+                report = engine.generate_report()
+
+                report["analysis_mode"] = analysis_mode
+
+                if analysis_mode == "pull_request":
+
+                    report["pull_request"] = repo["pull_request"]
 
         # Store authoritative reports in public mode
         if PUBLIC_MODE:
